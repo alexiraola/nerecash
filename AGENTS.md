@@ -43,16 +43,17 @@ Add `mod` declarations in `src/lib.rs` as new modules are created.
 Implemented:
 
 - `Book` aggregate with id, name, base currency and creation timestamp.
-- Value objects: `BookId`, `BookName`, `Currency`, `Date`, `Timestamp`.
-- Initial `Account` struct skeleton in `src/domain/account/account.rs`.
+- `Account` aggregate with id, code, name, optional parent, type, currency and
+  creation timestamp.
+- `Transaction` aggregate with `Split`s, double-entry validation and automatic
+  balancing through a pending split.
+- Value objects: `BookId`, `BookName`, `Currency`, `Date`, `Timestamp`, `Money`,
+  `AccountId`, `AccountCode`, `AccountName`, `AccountDescription`, `AccountType`,
+  `TransactionId`, `TransactionDescription`, `SplitId`, `Direction`.
 
 Not implemented yet:
 
-- `AccountId`, `AccountCode`, `AccountName`, `AccountDescription`,
-  `AccountType`, and `Account` behavior.
-- `Money`/`Amount`, `Transaction`, `TransactionId`, `Split`, etc.
-- Double-entry validation rules.
-- The system imbalance account and automatic balancing of unbalanced transactions.
+- `Book` ownership of accounts and transactions, and balance queries.
 - Use cases, ports and adapters.
 - Functional CLI or Tauri interface.
 
@@ -66,8 +67,9 @@ Work in this order unless the user asks otherwise:
    - Add `Transaction` and `Split`.
    - Enforce double-entry invariants, especially that every transaction has at
      least two splits and that debits equal credits.
-   - Add the system imbalance account so transactions with unknown destination
-     accounts can still be recorded without failing.
+   - Balance transactions automatically through a single split without an
+     assigned account, so transactions with unknown destination accounts can
+     still be recorded without failing.
 2. Add application use cases for creating books, accounts and transactions.
 3. Define ports for persistence and any other required external boundaries.
 4. Implement adapters: in-memory first, then persistent storage.
@@ -129,8 +131,8 @@ Tests should cover:
 - Invalid inputs and the exact typed error returned.
 - Display/parse round trips.
 - Domain invariants, especially transaction balance rules once implemented.
-- Automatic balancing through the system imbalance account, including cases
-  where the user has not yet defined the destination account.
+- Automatic balancing through an unassigned split, including later assignment
+  of a real account to that pending posting.
 - Boundary conditions such as empty values, maximum lengths and leap days.
 
 ## Accounting terminology
@@ -141,19 +143,28 @@ Use standard double-entry accounting language:
   default currency.
 - An `Account` has an id, code, name, optional parent, type and currency. Its
   currency may override the book's default currency.
-- A `Transaction` has a date and description, but no currency of its own.
+- A `Transaction` has a date and description, but no currency of its own; it
+  only remembers the currency resolved for a future pending split.
 - A `Split` records one debit or credit movement against one account and one
-  amount. It inherits its currency from the account it references.
+  amount. It inherits its currency from the account it references, or from the
+  book if the destination is not known yet.
 - Debits and credits must balance for every transaction.
 - When a transaction is imported or created without all destination accounts
-  defined, do not reject it. Follow GNUCash's behavior: assign the unbalanced
-  remainder to a system-created imbalance account. This account is not created
-  or managed manually by the user; it is created by the engine and used to find
-  pending/unbalanced postings.
+  defined, do not reject it. The engine adds a single split with no account
+  (`account_id: None`) holding the remainder. Such a split is a pending posting
+  and is shown as an imbalance until a real account is set through
+  `Transaction::set_account`. That method can also clear an account or replace
+  it; the application validates the new account's currency. No synthetic
+  account is created or persisted.
+- The pending split is a derived balance, not a fixed posting. After any change
+  to the splits (`set_account`, `add_split`, `update_split`), recompute it from
+  the assigned splits. Clearing an account merges the released movement into
+  an already pending split; adding or changing an assigned split adjusts the
+  pending amount. Only one pending split may remain.
 
 When domain details are ambiguous, especially money precision, currency
-conversion, account types, allowed split structures or the exact semantics of
-the imbalance account, ask the user instead of inventing rules.
+conversion, account types, allowed split structures or the semantics of pending
+splits, ask the user instead of inventing rules.
 
 ## Working style
 
