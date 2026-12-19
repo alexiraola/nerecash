@@ -1,0 +1,2 @@
+# nerecash
+Minimalistic Gnucash clone
