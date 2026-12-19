@@ -1,91 +1,10 @@
-use std::fmt;
-
-/// Error returned when an [`AccountName`] cannot be created.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AccountNameError {
-    /// The name is empty or contains only whitespace.
-    Empty,
-    /// The name exceeds the maximum allowed length.
-    TooLong { max: usize, actual: usize },
-}
-
-impl fmt::Display for AccountNameError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Empty => write!(f, "account name cannot be empty"),
-            Self::TooLong { max, actual } => {
-                write!(
-                    f,
-                    "account name is too long: {actual} characters (max {max})"
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for AccountNameError {}
-
-/// A validated account name.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct AccountName(String);
-
-impl AccountName {
-    /// Maximum number of characters allowed in an account name.
-    pub const MAX_LEN: usize = 100;
-
-    /// Creates a new [`AccountName`] after validating its contents.
-    ///
-    /// The input is trimmed of leading and trailing whitespace.
-    pub fn new(value: impl Into<String>) -> Result<Self, AccountNameError> {
-        let value = value.into().trim().to_string();
-        let actual = value.chars().count();
-
-        if actual == 0 {
-            return Err(AccountNameError::Empty);
-        }
-
-        if actual > Self::MAX_LEN {
-            return Err(AccountNameError::TooLong {
-                max: Self::MAX_LEN,
-                actual,
-            });
-        }
-
-        Ok(Self(value))
-    }
-
-    /// Returns the name as a string slice.
-    pub fn value(&self) -> &str {
-        &self.0
-    }
-}
-
-impl AsRef<str> for AccountName {
-    fn as_ref(&self) -> &str {
-        self.value()
-    }
-}
-
-impl fmt::Display for AccountName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.value())
-    }
-}
-
-impl TryFrom<&str> for AccountName {
-    type Error = AccountNameError;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
-}
-
-impl TryFrom<String> for AccountName {
-    type Error = AccountNameError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
+crate::domain::macros::bounded_string! {
+    /// A validated account name.
+    pub struct AccountName;
+    /// Error returned when an [`AccountName`] cannot be created.
+    pub enum AccountNameError;
+    label = "account name";
+    max = 100;
 }
 
 #[cfg(test)]

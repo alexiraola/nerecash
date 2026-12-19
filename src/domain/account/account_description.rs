@@ -1,94 +1,13 @@
-use std::fmt;
-
-/// Error returned when an [`AccountDescription`] cannot be created.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AccountDescriptionError {
-    /// The description is empty or contains only whitespace.
-    Empty,
-    /// The description exceeds the maximum allowed length.
-    TooLong { max: usize, actual: usize },
-}
-
-impl fmt::Display for AccountDescriptionError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Empty => write!(f, "account description cannot be empty"),
-            Self::TooLong { max, actual } => {
-                write!(
-                    f,
-                    "account description is too long: {actual} characters (max {max})"
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for AccountDescriptionError {}
-
-/// A validated account description.
-///
-/// An account without a description should be represented by `None` rather
-/// than by an empty [`AccountDescription`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct AccountDescription(String);
-
-impl AccountDescription {
-    /// Maximum number of characters allowed in an account description.
-    pub const MAX_LEN: usize = 500;
-
-    /// Creates a new [`AccountDescription`] after validating its contents.
+crate::domain::macros::bounded_string! {
+    /// A validated account description.
     ///
-    /// The input is trimmed of leading and trailing whitespace.
-    pub fn new(value: impl Into<String>) -> Result<Self, AccountDescriptionError> {
-        let value = value.into().trim().to_string();
-        let actual = value.chars().count();
-
-        if actual == 0 {
-            return Err(AccountDescriptionError::Empty);
-        }
-
-        if actual > Self::MAX_LEN {
-            return Err(AccountDescriptionError::TooLong {
-                max: Self::MAX_LEN,
-                actual,
-            });
-        }
-
-        Ok(Self(value))
-    }
-
-    /// Returns the description as a string slice.
-    pub fn value(&self) -> &str {
-        &self.0
-    }
-}
-
-impl AsRef<str> for AccountDescription {
-    fn as_ref(&self) -> &str {
-        self.value()
-    }
-}
-
-impl fmt::Display for AccountDescription {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.value())
-    }
-}
-
-impl TryFrom<&str> for AccountDescription {
-    type Error = AccountDescriptionError;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
-}
-
-impl TryFrom<String> for AccountDescription {
-    type Error = AccountDescriptionError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
+    /// An account without a description should be represented by `None` rather
+    /// than by an empty [`AccountDescription`].
+    pub struct AccountDescription;
+    /// Error returned when an [`AccountDescription`] cannot be created.
+    pub enum AccountDescriptionError;
+    label = "account description";
+    max = 500;
 }
 
 #[cfg(test)]

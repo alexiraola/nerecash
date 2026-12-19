@@ -1,91 +1,10 @@
-use std::fmt;
-
-/// Error returned when a [`TransactionDescription`] cannot be created.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TransactionDescriptionError {
-    /// The description is empty or contains only whitespace.
-    Empty,
-    /// The description exceeds the maximum allowed length.
-    TooLong { max: usize, actual: usize },
-}
-
-impl fmt::Display for TransactionDescriptionError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Empty => write!(f, "transaction description cannot be empty"),
-            Self::TooLong { max, actual } => {
-                write!(
-                    f,
-                    "transaction description is too long: {actual} characters (max {max})"
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for TransactionDescriptionError {}
-
-/// A validated transaction description.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct TransactionDescription(String);
-
-impl TransactionDescription {
-    /// Maximum number of characters allowed in a transaction description.
-    pub const MAX_LEN: usize = 500;
-
-    /// Creates a new [`TransactionDescription`] after validating its contents.
-    ///
-    /// The input is trimmed of leading and trailing whitespace.
-    pub fn new(value: impl Into<String>) -> Result<Self, TransactionDescriptionError> {
-        let value = value.into().trim().to_string();
-        let actual = value.chars().count();
-
-        if actual == 0 {
-            return Err(TransactionDescriptionError::Empty);
-        }
-
-        if actual > Self::MAX_LEN {
-            return Err(TransactionDescriptionError::TooLong {
-                max: Self::MAX_LEN,
-                actual,
-            });
-        }
-
-        Ok(Self(value))
-    }
-
-    /// Returns the description as a string slice.
-    pub fn value(&self) -> &str {
-        &self.0
-    }
-}
-
-impl AsRef<str> for TransactionDescription {
-    fn as_ref(&self) -> &str {
-        self.value()
-    }
-}
-
-impl fmt::Display for TransactionDescription {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.value())
-    }
-}
-
-impl TryFrom<&str> for TransactionDescription {
-    type Error = TransactionDescriptionError;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
-}
-
-impl TryFrom<String> for TransactionDescription {
-    type Error = TransactionDescriptionError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
+crate::domain::macros::bounded_string! {
+    /// A validated transaction description.
+    pub struct TransactionDescription;
+    /// Error returned when a [`TransactionDescription`] cannot be created.
+    pub enum TransactionDescriptionError;
+    label = "transaction description";
+    max = 500;
 }
 
 #[cfg(test)]

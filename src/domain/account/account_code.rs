@@ -1,91 +1,10 @@
-use std::fmt;
-
-/// Error returned when an [`AccountCode`] cannot be created.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AccountCodeError {
-    /// The code is empty or contains only whitespace.
-    Empty,
-    /// The code exceeds the maximum allowed length.
-    TooLong { max: usize, actual: usize },
-}
-
-impl fmt::Display for AccountCodeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Empty => write!(f, "account code cannot be empty"),
-            Self::TooLong { max, actual } => {
-                write!(
-                    f,
-                    "account code is too long: {actual} characters (max {max})"
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for AccountCodeError {}
-
-/// A validated account code, such as a account number.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct AccountCode(String);
-
-impl AccountCode {
-    /// Maximum number of characters allowed in an account code.
-    pub const MAX_LEN: usize = 32;
-
-    /// Creates a new [`AccountCode`] after validating its contents.
-    ///
-    /// The input is trimmed of leading and trailing whitespace.
-    pub fn new(value: impl Into<String>) -> Result<Self, AccountCodeError> {
-        let value = value.into().trim().to_string();
-        let actual = value.chars().count();
-
-        if actual == 0 {
-            return Err(AccountCodeError::Empty);
-        }
-
-        if actual > Self::MAX_LEN {
-            return Err(AccountCodeError::TooLong {
-                max: Self::MAX_LEN,
-                actual,
-            });
-        }
-
-        Ok(Self(value))
-    }
-
-    /// Returns the code as a string slice.
-    pub fn value(&self) -> &str {
-        &self.0
-    }
-}
-
-impl AsRef<str> for AccountCode {
-    fn as_ref(&self) -> &str {
-        self.value()
-    }
-}
-
-impl fmt::Display for AccountCode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.value())
-    }
-}
-
-impl TryFrom<&str> for AccountCode {
-    type Error = AccountCodeError;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
-}
-
-impl TryFrom<String> for AccountCode {
-    type Error = AccountCodeError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
+crate::domain::macros::bounded_string! {
+    /// A validated account code, such as an account number.
+    pub struct AccountCode;
+    /// Error returned when an [`AccountCode`] cannot be created.
+    pub enum AccountCodeError;
+    label = "account code";
+    max = 32;
 }
 
 #[cfg(test)]

@@ -1,90 +1,12 @@
-use std::fmt;
-
-/// Error returned when a [`BookName`] cannot be created.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BookNameError {
-    /// The name is empty or contains only whitespace.
-    Empty,
-    /// The name exceeds the maximum allowed length.
-    TooLong { max: usize, actual: usize },
-}
-
-impl fmt::Display for BookNameError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Empty => write!(f, "book name cannot be empty"),
-            Self::TooLong { max, actual } => {
-                write!(f, "book name is too long: {actual} characters (max {max})")
-            }
-        }
-    }
-}
-
-impl std::error::Error for BookNameError {}
-
-/// A validated book name.
-///
-/// A book name must not be empty and must not exceed [`BookName::MAX_LEN`] characters.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct BookName(String);
-
-impl BookName {
-    /// Maximum number of characters allowed in a book name.
-    pub const MAX_LEN: usize = 100;
-
-    /// Creates a new [`BookName`] after validating its contents.
+crate::domain::macros::bounded_string! {
+    /// A validated book name.
     ///
-    /// The input is trimmed of leading and trailing whitespace.
-    pub fn new(value: impl Into<String>) -> Result<Self, BookNameError> {
-        let value = value.into().trim().to_string();
-        let actual = value.chars().count();
-
-        if actual == 0 {
-            return Err(BookNameError::Empty);
-        }
-
-        if actual > Self::MAX_LEN {
-            return Err(BookNameError::TooLong {
-                max: Self::MAX_LEN,
-                actual,
-            });
-        }
-
-        Ok(Self(value))
-    }
-
-    /// Returns the name as a string slice.
-    pub fn value(&self) -> &str {
-        &self.0
-    }
-}
-
-impl AsRef<str> for BookName {
-    fn as_ref(&self) -> &str {
-        self.value()
-    }
-}
-
-impl fmt::Display for BookName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.value())
-    }
-}
-
-impl TryFrom<&str> for BookName {
-    type Error = BookNameError;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
-}
-
-impl TryFrom<String> for BookName {
-    type Error = BookNameError;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
+    /// A book name must not be empty and must not exceed [`BookName::MAX_LEN`] characters.
+    pub struct BookName;
+    /// Error returned when a [`BookName`] cannot be created.
+    pub enum BookNameError;
+    label = "book name";
+    max = 100;
 }
 
 #[cfg(test)]
