@@ -1,5 +1,4 @@
 use crate::domain::account::account_id::AccountId;
-use crate::domain::currency::Currency;
 use crate::domain::money::Money;
 
 use super::direction::Direction;
@@ -31,7 +30,6 @@ impl std::error::Error for SplitError {}
 pub struct Split {
     id: SplitId,
     account_id: AccountId,
-    currency: Currency,
     direction: Direction,
     amount: Money,
 }
@@ -41,7 +39,6 @@ impl Split {
     pub fn new(
         id: SplitId,
         account_id: AccountId,
-        currency: Currency,
         direction: Direction,
         amount: Money,
     ) -> Result<Self, SplitError> {
@@ -52,7 +49,6 @@ impl Split {
         Ok(Self {
             id,
             account_id,
-            currency,
             direction,
             amount,
         })
@@ -68,11 +64,6 @@ impl Split {
         self.account_id
     }
 
-    /// Returns the currency of the split.
-    pub fn currency(&self) -> &Currency {
-        &self.currency
-    }
-
     /// Returns the direction of the movement.
     pub fn direction(&self) -> Direction {
         self.direction
@@ -84,9 +75,6 @@ impl Split {
     }
 
     /// Replaces the account of the split.
-    ///
-    /// The application must ensure that the account uses the same currency as
-    /// the split; only the account id is available in the domain.
     pub fn set_account(&mut self, account_id: AccountId) {
         self.account_id = account_id;
     }
@@ -102,20 +90,15 @@ impl Split {
 mod tests {
     use super::*;
 
-    fn eur() -> Currency {
-        Currency::new("EUR").unwrap()
-    }
-
     #[test]
     fn creates_a_split() {
         let id = SplitId::new();
         let account_id = AccountId::new();
         let amount = Money::from_cents(1234);
-        let split = Split::new(id, account_id, eur(), Direction::Debit, amount).unwrap();
+        let split = Split::new(id, account_id, Direction::Debit, amount).unwrap();
 
         assert_eq!(split.id(), id);
         assert_eq!(split.account_id(), account_id);
-        assert_eq!(split.currency(), &eur());
         assert_eq!(split.direction(), Direction::Debit);
         assert_eq!(split.amount(), amount);
     }
@@ -123,14 +106,8 @@ mod tests {
     #[test]
     fn rejects_non_positive_amounts() {
         for amount in [Money::ZERO, Money::from_cents(-1)] {
-            let err = Split::new(
-                SplitId::new(),
-                AccountId::new(),
-                eur(),
-                Direction::Debit,
-                amount,
-            )
-            .unwrap_err();
+            let err =
+                Split::new(SplitId::new(), AccountId::new(), Direction::Debit, amount).unwrap_err();
 
             assert_eq!(err, SplitError::NonPositiveAmount);
         }
@@ -141,7 +118,6 @@ mod tests {
         let mut split = Split::new(
             SplitId::new(),
             AccountId::new(),
-            eur(),
             Direction::Credit,
             Money::from_cents(500),
         )
@@ -158,7 +134,6 @@ mod tests {
         let mut split = Split::new(
             SplitId::new(),
             AccountId::new(),
-            eur(),
             Direction::Credit,
             Money::from_cents(500),
         )

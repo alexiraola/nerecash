@@ -1,4 +1,3 @@
-use crate::domain::currency::Currency;
 use crate::domain::timestamp::Timestamp;
 
 use super::account_code::AccountCode;
@@ -16,7 +15,6 @@ pub struct Account {
     description: Option<AccountDescription>,
     parent: Option<AccountId>,
     account_type: AccountType,
-    base_currency: Currency,
     created_at: Timestamp,
 }
 
@@ -26,7 +24,6 @@ impl Account {
     /// Cycle detection for `parent` and uniqueness of code and name among
     /// siblings are application-level rules, not domain invariants of a
     /// single account.
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         id: AccountId,
         code: Option<AccountCode>,
@@ -34,7 +31,6 @@ impl Account {
         description: Option<AccountDescription>,
         parent: Option<AccountId>,
         account_type: AccountType,
-        base_currency: Currency,
         created_at: Timestamp,
     ) -> Self {
         Self {
@@ -44,7 +40,6 @@ impl Account {
             description,
             parent,
             account_type,
-            base_currency,
             created_at,
         }
     }
@@ -79,11 +74,6 @@ impl Account {
         self.account_type
     }
 
-    /// Returns the base currency of the account.
-    pub fn base_currency(&self) -> &Currency {
-        &self.base_currency
-    }
-
     /// Returns the creation timestamp.
     pub fn created_at(&self) -> Timestamp {
         self.created_at
@@ -102,7 +92,6 @@ mod tests {
             None,
             None,
             AccountType::Asset,
-            Currency::new("EUR").unwrap(),
             Timestamp::from_unix_seconds(1_777_550_400),
         )
     }
@@ -114,7 +103,6 @@ mod tests {
         let name = AccountName::new("Checking account").unwrap();
         let description = AccountDescription::new("Main account").unwrap();
         let parent = AccountId::new();
-        let currency = Currency::new("EUR").unwrap();
         let created_at = Timestamp::from_unix_seconds(1_777_550_400);
 
         let account = Account::new(
@@ -124,7 +112,6 @@ mod tests {
             Some(description.clone()),
             Some(parent),
             AccountType::Asset,
-            currency.clone(),
             created_at,
         );
 
@@ -134,7 +121,6 @@ mod tests {
         assert_eq!(account.description(), Some(&description));
         assert_eq!(account.parent(), Some(parent));
         assert_eq!(account.account_type(), AccountType::Asset);
-        assert_eq!(account.base_currency(), &currency);
         assert_eq!(account.created_at(), created_at);
     }
 

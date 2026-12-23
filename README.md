@@ -20,8 +20,8 @@ cargo test
 - `src/ports/`: boundary traits (planned).
 - `src/adapters/`: persistence and UI adapters (planned).
 
-EUR is the normal working currency, but `Currency` is a value object so other
-currencies can be supported later.
+EUR is the normal working currency. `Currency` is a value object owned by
+`Book`, so all amounts in a book are expressed in its base currency.
 
 ## License
 

@@ -5,8 +5,9 @@ personal accounting, with books, accounts and transactions with splits. It uses
 a hexagonal architecture so the same engine can be driven by a CLI app today and
 by a Tauri app later.
 
-EUR is the normal working currency, but `Currency` is kept as a value object so
-the engine can support other currencies in the future.
+EUR is the normal working currency. `Currency` is a value object owned solely
+by `Book`: all amounts in a book are expressed in its base currency, and any
+conversion from an external ledger happens in the import/seed adapter.
 
 ## Goal
 
@@ -42,11 +43,12 @@ Add `mod` declarations in `src/lib.rs` as new modules are created.
 
 Implemented:
 
-- `Book` aggregate with id, name, base currency and creation timestamp.
-- `Account` aggregate with id, code, name, optional parent, type, currency and
-  creation timestamp.
+- `Book` aggregate with id, name, base currency and creation timestamp. It is
+  the only aggregate with a currency.
+- `Account` aggregate with id, code, name, optional parent, type and creation
+  timestamp.
 - `Transaction` aggregate with `Split`s, double-entry validation and automatic
-  balancing through a pending split.
+  balancing through a derived `Imbalance`.
 - Value objects: `BookId`, `BookName`, `Currency`, `Date`, `Timestamp`, `Money`,
   `AccountId`, `AccountCode`, `AccountName`, `AccountDescription`, `AccountType`,
   `TransactionId`, `TransactionDescription`, `SplitId`, `Direction`.
@@ -63,7 +65,8 @@ Work in this order unless the user asks otherwise:
 
 1. Complete the domain model:
    - Finish `Account` and its value objects.
-   - Add `Money`/`Amount` with explicit currency handling.
+   - Keep `Money` as currency-less minor units interpreted in the book's base
+     currency.
    - Add `Transaction` and `Split`.
    - Enforce double-entry invariants, especially that every transaction has at
      least two splits and that debits equal credits.
@@ -139,23 +142,21 @@ Tests should cover:
 
 Use standard double-entry accounting language:
 
-- A `Book` owns accounts and transactions. Its currency defines the book's
-  default currency.
-- An `Account` has an id, code, name, optional parent, type and currency. Its
-  currency may override the book's default currency.
-- A `Transaction` has a date and description, but no currency of its own; it
-  only remembers the currency resolved for a future pending split.
+- A `Book` owns accounts and transactions. Its `base_currency` defines the
+  currency of every amount in the book; only `Book` has a currency.
+- An `Account` has an id, code, name, optional parent and type.
+- A `Transaction` has a date and description, and no currency of its own: its
+  splits and imbalance are expressed in the book's base currency.
 - A `Split` records one debit or credit movement against one account and one
-  amount. It inherits its currency from the account it references, or from the
-  book if the destination is not known yet.
+  amount in the book's base currency.
 - Debits and credits must balance for every transaction.
 - When a transaction is imported or created without all destination accounts
-  defined, do not reject it. The engine adds a single split with no account
-  (`account_id: None`) holding the remainder. Such a split is a pending posting
-  and is shown as an imbalance until a real account is set through
-  `Transaction::set_account`. That method can also clear an account or replace
-  it; the application validates the new account's currency. No synthetic
-  account is created or persisted.
+  defined, do not reject it. The engine derives a single imbalance holding the
+  remainder, shown as a pending posting until a real split is added through
+  `Transaction::add_split`. No synthetic account is created or persisted.
+- On import from GnuCash, the seed converts every amount to the book's base
+  currency (using GnuCash's `split:value`, already valued in the transaction's
+  currency) before creating domain transactions.
 - The pending split is a derived balance, not a fixed posting. After any change
   to the splits (`set_account`, `add_split`, `update_split`), recompute it from
   the assigned splits. Clearing an account merges the released movement into

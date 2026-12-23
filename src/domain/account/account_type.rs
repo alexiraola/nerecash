@@ -21,7 +21,7 @@ impl std::error::Error for AccountTypeError {}
 /// The accounting classification of an [`Account`](super::account::Account).
 ///
 /// The type does not change the arithmetic of a balance, which is always
-/// debits minus credits in the account currency. It determines which side
+/// debits minus credits in the book's base currency. It determines which side
 /// increases the balance and how the balance is presented in reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AccountType {

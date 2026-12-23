@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 
 use crate::domain::account::account_id::AccountId;
-use crate::domain::currency::Currency;
 use crate::domain::date::Date;
 use crate::domain::money::Money;
 
@@ -17,8 +16,6 @@ use super::transaction_id::TransactionId;
 pub enum TransactionError {
     /// The transaction would have no assigned splits.
     NotEnoughSplits { actual: usize },
-    /// Not all splits use the currency passed for the imbalance.
-    CurrencyMismatch,
     /// Two splits share the same identifier.
     DuplicateSplitId,
     /// The sum of debits or credits overflowed.
@@ -38,7 +35,6 @@ impl std::fmt::Display for TransactionError {
                     "transaction needs at least one assigned split, got {actual}"
                 )
             }
-            Self::CurrencyMismatch => write!(f, "all splits must use the same currency"),
             Self::DuplicateSplitId => write!(f, "split ids must be unique within a transaction"),
             Self::Overflow => write!(f, "transaction amounts overflowed"),
             Self::SplitNotFound => write!(f, "no split has the given id"),
@@ -50,6 +46,9 @@ impl std::fmt::Display for TransactionError {
 impl std::error::Error for TransactionError {}
 
 /// A double-entry transaction made of balanced splits.
+///
+/// All amounts are expressed in the book's base currency; the application
+/// resolves it when creating transactions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Transaction {
     id: TransactionId,
@@ -57,34 +56,21 @@ pub struct Transaction {
     description: TransactionDescription,
     splits: Vec<Split>,
     imbalance: Option<Imbalance>,
-    // Currency used for the imbalance. It is resolved from the book by the
-    // application at construction time; it is not an accounting currency of
-    // the transaction itself.
-    pending_currency: Currency,
 }
 
 impl Transaction {
     /// Creates a new [`Transaction`].
     ///
     /// If the supplied splits do not balance, an imbalance is created with the
-    /// remainder and `pending_currency`. The application resolves that
-    /// currency from the book; the transaction itself has no currency.
+    /// remainder.
     pub fn new(
         id: TransactionId,
         date: Date,
         description: TransactionDescription,
         splits: Vec<Split>,
-        pending_currency: Currency,
     ) -> Result<Self, TransactionError> {
         if splits.is_empty() {
             return Err(TransactionError::NotEnoughSplits { actual: 0 });
-        }
-
-        if splits
-            .iter()
-            .any(|split| split.currency() != &pending_currency)
-        {
-            return Err(TransactionError::CurrencyMismatch);
         }
 
         let mut ids = HashSet::with_capacity(splits.len());
@@ -100,7 +86,6 @@ impl Transaction {
             description,
             splits,
             imbalance: None,
-            pending_currency,
         };
         transaction.recalculate_imbalance()?;
         Ok(transaction)
@@ -147,9 +132,6 @@ impl Transaction {
     }
 
     /// Changes the account of an assigned split.
-    ///
-    /// The application must ensure that the account uses the same currency as
-    /// the split; only the account id is available in the domain.
     pub fn set_account(
         &mut self,
         split_id: SplitId,
@@ -173,14 +155,8 @@ impl Transaction {
         amount: Money,
     ) -> Result<SplitId, TransactionError> {
         let id = SplitId::new();
-        let split = Split::new(
-            id,
-            account_id,
-            self.pending_currency.clone(),
-            direction,
-            amount,
-        )
-        .map_err(TransactionError::InvalidSplit)?;
+        let split = Split::new(id, account_id, direction, amount)
+            .map_err(TransactionError::InvalidSplit)?;
 
         self.splits.push(split);
         if let Err(err) = self.recalculate_imbalance() {
@@ -293,15 +269,10 @@ fn balancing_imbalance(remainder: Money) -> Imbalance {
 mod tests {
     use super::*;
 
-    fn eur() -> Currency {
-        Currency::new("EUR").unwrap()
-    }
-
     fn split(account_id: AccountId, direction: Direction, cents: i64) -> Split {
         Split::new(
             SplitId::new(),
             account_id,
-            eur(),
             direction,
             Money::from_cents(cents),
         )
@@ -314,7 +285,6 @@ mod tests {
             Date::new(2026, 12, 19).unwrap(),
             TransactionDescription::new("Groceries").unwrap(),
             splits,
-            eur(),
         )
         .unwrap()
     }
@@ -333,7 +303,7 @@ mod tests {
             split(AccountId::new(), Direction::Credit, 1000),
         ];
 
-        let transaction = Transaction::new(id, date, description.clone(), splits, eur()).unwrap();
+        let transaction = Transaction::new(id, date, description.clone(), splits).unwrap();
 
         assert_eq!(transaction.id(), id);
         assert_eq!(transaction.date(), date);
@@ -363,34 +333,11 @@ mod tests {
     }
 
     #[test]
-    fn rejects_currency_mismatch() {
-        let usd_split = Split::new(
-            SplitId::new(),
-            AccountId::new(),
-            Currency::new("USD").unwrap(),
-            Direction::Debit,
-            Money::from_cents(1000),
-        )
-        .unwrap();
-        let err = Transaction::new(
-            TransactionId::new(),
-            Date::new(2026, 12, 19).unwrap(),
-            TransactionDescription::new("Groceries").unwrap(),
-            vec![usd_split],
-            eur(),
-        )
-        .unwrap_err();
-
-        assert_eq!(err, TransactionError::CurrencyMismatch);
-    }
-
-    #[test]
     fn rejects_duplicate_split_ids() {
         let id = SplitId::new();
         let first = Split::new(
             id,
             AccountId::new(),
-            eur(),
             Direction::Debit,
             Money::from_cents(1000),
         )
@@ -398,7 +345,6 @@ mod tests {
         let second = Split::new(
             id,
             AccountId::new(),
-            eur(),
             Direction::Credit,
             Money::from_cents(1000),
         )
@@ -408,7 +354,6 @@ mod tests {
             Date::new(2026, 12, 19).unwrap(),
             TransactionDescription::new("Groceries").unwrap(),
             vec![first, second],
-            eur(),
         )
         .unwrap_err();
 
@@ -422,7 +367,6 @@ mod tests {
             Date::new(2026, 12, 19).unwrap(),
             TransactionDescription::new("Groceries").unwrap(),
             vec![],
-            eur(),
         )
         .unwrap_err();
 
@@ -439,7 +383,6 @@ mod tests {
                 split(AccountId::new(), Direction::Debit, i64::MAX),
                 split(AccountId::new(), Direction::Debit, 1),
             ],
-            eur(),
         )
         .unwrap_err();
 
