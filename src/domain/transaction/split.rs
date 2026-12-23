@@ -22,15 +22,15 @@ impl std::fmt::Display for SplitError {
 
 impl std::error::Error for SplitError {}
 
-/// One debit or credit movement of a transaction.
+/// One debit or credit movement of a transaction against a known account.
 ///
-/// An `account_id` of `None` means the destination is not known yet. Such a
-/// split is a pending posting and is shown as an imbalance until a real
-/// account is set with [`Transaction::set_account`](super::transaction::Transaction::set_account).
+/// Splits in a [`Transaction`](super::transaction::Transaction) always have an
+/// account. The unbalanced remainder, when any, is represented separately as an
+/// [`Imbalance`](super::imbalance::Imbalance).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Split {
     id: SplitId,
-    account_id: Option<AccountId>,
+    account_id: AccountId,
     currency: Currency,
     direction: Direction,
     amount: Money,
@@ -40,7 +40,7 @@ impl Split {
     /// Creates a new [`Split`] after validating its amount.
     pub fn new(
         id: SplitId,
-        account_id: Option<AccountId>,
+        account_id: AccountId,
         currency: Currency,
         direction: Direction,
         amount: Money,
@@ -63,8 +63,8 @@ impl Split {
         self.id
     }
 
-    /// Returns the account identifier, or `None` for a pending posting.
-    pub fn account_id(&self) -> Option<AccountId> {
+    /// Returns the account identifier.
+    pub fn account_id(&self) -> AccountId {
         self.account_id
     }
 
@@ -83,16 +83,11 @@ impl Split {
         self.amount
     }
 
-    /// Returns `true` while the split has no account assigned.
-    pub fn is_pending(&self) -> bool {
-        self.account_id.is_none()
-    }
-
-    /// Sets or clears the account of the split.
+    /// Replaces the account of the split.
     ///
     /// The application must ensure that the account uses the same currency as
     /// the split; only the account id is available in the domain.
-    pub fn set_account(&mut self, account_id: Option<AccountId>) {
+    pub fn set_account(&mut self, account_id: AccountId) {
         self.account_id = account_id;
     }
 
@@ -116,63 +111,62 @@ mod tests {
         let id = SplitId::new();
         let account_id = AccountId::new();
         let amount = Money::from_cents(1234);
-        let split = Split::new(id, Some(account_id), eur(), Direction::Debit, amount).unwrap();
+        let split = Split::new(id, account_id, eur(), Direction::Debit, amount).unwrap();
 
         assert_eq!(split.id(), id);
-        assert_eq!(split.account_id(), Some(account_id));
+        assert_eq!(split.account_id(), account_id);
         assert_eq!(split.currency(), &eur());
         assert_eq!(split.direction(), Direction::Debit);
         assert_eq!(split.amount(), amount);
-        assert!(!split.is_pending());
-    }
-
-    #[test]
-    fn creates_a_pending_split() {
-        let split = Split::new(
-            SplitId::new(),
-            None,
-            eur(),
-            Direction::Credit,
-            Money::from_cents(500),
-        )
-        .unwrap();
-
-        assert!(split.is_pending());
-        assert_eq!(split.account_id(), None);
     }
 
     #[test]
     fn rejects_non_positive_amounts() {
         for amount in [Money::ZERO, Money::from_cents(-1)] {
-            let err =
-                Split::new(SplitId::new(), None, eur(), Direction::Debit, amount).unwrap_err();
+            let err = Split::new(
+                SplitId::new(),
+                AccountId::new(),
+                eur(),
+                Direction::Debit,
+                amount,
+            )
+            .unwrap_err();
 
             assert_eq!(err, SplitError::NonPositiveAmount);
         }
     }
 
     #[test]
-    fn sets_and_clears_the_account() {
+    fn sets_the_account() {
         let mut split = Split::new(
             SplitId::new(),
-            None,
+            AccountId::new(),
             eur(),
             Direction::Credit,
             Money::from_cents(500),
         )
         .unwrap();
-        let first = AccountId::new();
-        let second = AccountId::new();
+        let replacement = AccountId::new();
 
-        split.set_account(Some(first));
-        assert_eq!(split.account_id(), Some(first));
-        assert!(!split.is_pending());
+        split.set_account(replacement);
 
-        split.set_account(Some(second));
-        assert_eq!(split.account_id(), Some(second));
+        assert_eq!(split.account_id(), replacement);
+    }
 
-        split.set_account(None);
-        assert_eq!(split.account_id(), None);
-        assert!(split.is_pending());
+    #[test]
+    fn sets_the_movement() {
+        let mut split = Split::new(
+            SplitId::new(),
+            AccountId::new(),
+            eur(),
+            Direction::Credit,
+            Money::from_cents(500),
+        )
+        .unwrap();
+
+        split.set_movement(Direction::Debit, Money::from_cents(700));
+
+        assert_eq!(split.direction(), Direction::Debit);
+        assert_eq!(split.amount(), Money::from_cents(700));
     }
 }

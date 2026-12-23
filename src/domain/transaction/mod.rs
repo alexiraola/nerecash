@@ -3,6 +3,7 @@
 pub mod transaction;
 
 pub mod direction;
+pub mod imbalance;
 pub mod split;
 pub mod split_id;
 pub mod transaction_description;
