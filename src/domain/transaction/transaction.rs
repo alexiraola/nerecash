@@ -73,22 +73,19 @@ impl Transaction {
             return Err(TransactionError::NotEnoughSplits { actual: 0 });
         }
 
-        let mut ids = HashSet::with_capacity(splits.len());
-        for split in &splits {
-            if !ids.insert(split.id()) {
-                return Err(TransactionError::DuplicateSplitId);
-            }
+        if splits.iter().map(Split::id).collect::<HashSet<_>>().len() != splits.len() {
+            return Err(TransactionError::DuplicateSplitId);
         }
 
-        let mut transaction = Self {
+        let imbalance = compute_imbalance(&splits)?;
+
+        Ok(Self {
             id,
             date,
             description,
             splits,
-            imbalance: None,
-        };
-        transaction.recalculate_imbalance()?;
-        Ok(transaction)
+            imbalance,
+        })
     }
 
     /// Returns the transaction identifier.
@@ -225,35 +222,43 @@ impl Transaction {
 
     /// Recomputes the imbalance from the assigned splits.
     fn recalculate_imbalance(&mut self) -> Result<(), TransactionError> {
-        let mut debits = Money::ZERO;
-        let mut credits = Money::ZERO;
-
-        for split in &self.splits {
-            let total = match split.direction() {
-                Direction::Debit => &mut debits,
-                Direction::Credit => &mut credits,
-            };
-            *total = total
-                .checked_add(split.amount())
-                .map_err(|_| TransactionError::Overflow)?;
-        }
-
-        let remainder = debits
-            .checked_sub(credits)
-            .map_err(|_| TransactionError::Overflow)?;
-
-        if self.splits.is_empty() {
-            return Err(TransactionError::NotEnoughSplits { actual: 0 });
-        }
-
-        self.imbalance = if remainder.is_zero() {
-            None
-        } else {
-            Some(balancing_imbalance(remainder))
-        };
-
+        self.imbalance = compute_imbalance(&self.splits)?;
         Ok(())
     }
+}
+
+/// Derives the imbalance that balances the given assigned splits.
+fn compute_imbalance(splits: &[Split]) -> Result<Option<Imbalance>, TransactionError> {
+    if splits.is_empty() {
+        return Err(TransactionError::NotEnoughSplits { actual: 0 });
+    }
+
+    let (debits, credits) =
+        splits
+            .iter()
+            .try_fold((Money::ZERO, Money::ZERO), |(debits, credits), split| {
+                let amount = split.amount();
+                match split.direction() {
+                    Direction::Debit => Ok((
+                        debits
+                            .checked_add(amount)
+                            .map_err(|_| TransactionError::Overflow)?,
+                        credits,
+                    )),
+                    Direction::Credit => Ok((
+                        debits,
+                        credits
+                            .checked_add(amount)
+                            .map_err(|_| TransactionError::Overflow)?,
+                    )),
+                }
+            })?;
+
+    let remainder = debits
+        .checked_sub(credits)
+        .map_err(|_| TransactionError::Overflow)?;
+
+    Ok((!remainder.is_zero()).then(|| balancing_imbalance(remainder)))
 }
 
 /// Returns the imbalance that cancels a positive or negative remainder.
