@@ -16,9 +16,10 @@ cargo test
 ## Architecture
 
 - `src/domain/`: pure domain model, value objects and business rules.
-- `src/application/`: use cases (planned).
-- `src/ports/`: boundary traits (planned).
-- `src/adapters/`: persistence and UI adapters (planned).
+- `src/application/`: use cases grouped by context (`ledger/commands.rs`,
+  `ledger/statements.rs`) and boundary traits (`ports.rs`).
+- `src/infrastructure/`: implementations of ports and drivers (in-memory
+  storage, seed, CLI).
 
 EUR is the normal working currency. `Currency` is a value object owned by
 `Book`, so all amounts in a book are expressed in its base currency.

@@ -7,7 +7,8 @@ by a Tauri app later.
 
 EUR is the normal working currency. `Currency` is a value object owned solely
 by `Book`: all amounts in a book are expressed in its base currency, and any
-conversion from an external ledger happens in the import/seed adapter.
+conversion from an external ledger happens in the import/seed code in
+`infrastructure`.
 
 ## Goal
 
@@ -23,18 +24,24 @@ This is a single Cargo package with both a library and a binary:
 - `src/main.rs`: binary entry point. Keep it thin; it should only wire drivers
   to the library.
 - `src/domain/`: pure domain model, value objects and business rules.
-- `src/application/`: application/use-case services orchestrating the domain.
-- `src/ports/`: traits that define the boundaries of the application.
-- `src/adapters/`: implementations of ports, such as persistence, CLI, Tauri
-  commands, etc.
+- `src/application/`: use cases grouped by context, plus the ports (traits)
+  owned by the application:
+  - `src/application/ports.rs`: traits defining external boundaries, expressed
+    only in domain types (e.g. `LedgerRepository`).
+  - `src/application/ledger/`: `commands.rs` (writes), `statements.rs` (reads
+    and derived views) and `mod.rs` (`Ledger` facade, shared errors and input
+    types). `use_cases.rs` re-exports the context for compatibility.
+- `src/infrastructure/`: implementations of application ports and drivers, such
+  as in-memory/persistent storage, CLI, seed and, later, Tauri commands.
 
-Expected module paths when those layers are introduced:
+Expected module paths:
 
 ```text
 src/domain/
 src/application/
-src/ports/
-src/adapters/
+src/application/ports.rs
+src/application/ledger/
+src/infrastructure/
 ```
 
 Add `mod` declarations in `src/lib.rs` as new modules are created.
@@ -53,11 +60,18 @@ Implemented:
   `AccountId`, `AccountCode`, `AccountName`, `AccountDescription`, `AccountType`,
   `TransactionId`, `TransactionDescription`, `SplitId`, `Direction`.
 
+Also implemented:
+
+- Application `Ledger` use cases (`commands` and `statements`), `LedgerRepository`
+  port and in-memory implementation, seeded demo book and REPL CLI.
+- Account statements (one row per transaction with destination), the derived
+  virtual `Pending` account for imbalances, and per-transaction split details.
+
 Not implemented yet:
 
-- `Book` ownership of accounts and transactions, and balance queries.
-- Use cases, ports and adapters.
-- Functional CLI or Tauri interface.
+- `Book` ownership of accounts and transactions as aggregates, and persistent
+  storage (beyond in-memory).
+- GnuCash import and Tauri interface.
 
 ## Development priority
 
@@ -75,13 +89,13 @@ Work in this order unless the user asks otherwise:
      still be recorded without failing.
 2. Add application use cases for creating books, accounts and transactions.
 3. Define ports for persistence and any other required external boundaries.
-4. Implement adapters: in-memory first, then persistent storage.
+4. Implement infrastructure: in-memory first, then persistent storage.
 5. Wire a minimal CLI on top of the use cases.
-6. Keep the engine driver-agnostic so a Tauri adapter can be added later.
+6. Keep the engine driver-agnostic so a Tauri driver can be added later.
 
 ## Architecture rules
 
-- `domain` must not depend on application, ports, adapters, CLI, Tauri, IO,
+- `domain` must not depend on application, infrastructure, CLI, Tauri, IO,
   databases, serialization frameworks or web frameworks.
 - Domain types should enforce their own invariants at construction time.
   Invalid values should be rejected with explicit, typed errors.
@@ -89,12 +103,15 @@ Work in this order unless the user asks otherwise:
   value objects when appropriate, as with `BookId`, `Date` and `Timestamp`.
 - Aggregates such as `Book`, `Account` and `Transaction` should expose
   read-only accessors and change state only through meaningful methods.
-- `application` may depend on `domain` and `ports`, but not on concrete
-  adapters.
-- `ports` should contain traits only, expressed in terms of domain types.
-- `adapters` may depend on `application`, `ports` and `domain`.
+- `application` may depend on `domain` and its own `ports`, but not on
+  concrete `infrastructure`.
+- `application/ports.rs` should contain traits only, expressed in terms of
+  domain types.
+- `infrastructure` may depend on `application` and `domain`.
+- Group new use cases by context under `src/application/<context>/`, separating
+  `commands.rs` (writes) from `statements.rs` (reads).
 - `main.rs` should not contain business rules. It should only configure and
-  run adapters.
+  run infrastructure drivers.
 - Do not put accounting rules in CLI commands, Tauri commands or storage code.
 
 ## Rust conventions
