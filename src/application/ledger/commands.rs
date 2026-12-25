@@ -36,12 +36,12 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
         name: BookName,
         base_currency: Currency,
     ) -> Result<Book, ApplicationError> {
-        if self.repository.book().is_some() {
+        if self.repository.book()?.is_some() {
             return Err(ApplicationError::BookAlreadyExists);
         }
 
         let book = Book::new(BookId::new(), name, base_currency, Timestamp::now());
-        self.repository.save_book(book.clone());
+        self.repository.save_book(book.clone())?;
         Ok(book)
     }
 
@@ -51,13 +51,17 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
         name: AccountName,
         account_type: AccountType,
     ) -> Result<Account, ApplicationError> {
-        if self.repository.book().is_none() {
+        if self.repository.book()?.is_none() {
             return Err(ApplicationError::NoBook);
         }
         if is_pending_account_name(name.value()) {
             return Err(ApplicationError::ReservedAccountName(name));
         }
-        if self.repository.find_account_by_name(name.value()).is_some() {
+        if self
+            .repository
+            .find_account_by_name(name.value())?
+            .is_some()
+        {
             return Err(ApplicationError::DuplicateAccountName(name));
         }
 
@@ -70,7 +74,7 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
             account_type,
             Timestamp::now(),
         );
-        self.repository.save_account(account.clone());
+        self.repository.save_account(account.clone())?;
         Ok(account)
     }
 
@@ -82,7 +86,7 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
         description: TransactionDescription,
         splits: Vec<SplitInput>,
     ) -> Result<Transaction, ApplicationError> {
-        if self.repository.book().is_none() {
+        if self.repository.book()?.is_none() {
             return Err(ApplicationError::NoBook);
         }
         if splits.is_empty() {
@@ -93,7 +97,7 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
         for input in splits {
             let account = self
                 .repository
-                .find_account_by_name(input.account_name.value())
+                .find_account_by_name(input.account_name.value())?
                 .ok_or_else(|| ApplicationError::UnknownAccount(input.account_name.clone()))?;
             let split = Split::new(SplitId::new(), account.id(), input.direction, input.amount)
                 .map_err(TransactionError::InvalidSplit)?;
@@ -101,7 +105,7 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
         }
 
         let transaction = Transaction::new(TransactionId::new(), date, description, domain_splits)?;
-        self.repository.save_transaction(transaction.clone());
+        self.repository.save_transaction(transaction.clone())?;
         Ok(transaction)
     }
 
@@ -115,9 +119,8 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
     ) -> Result<Transaction, ApplicationError> {
         let mut transaction = self
             .repository
-            .find_transaction_by_split(split_id)
-            .ok_or(ApplicationError::SplitNotFound)?
-            .clone();
+            .find_transaction_by_split(split_id)?
+            .ok_or(ApplicationError::SplitNotFound)?;
 
         match transaction.update_split(split_id, direction, amount) {
             Ok(()) => {}
@@ -125,7 +128,7 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
             Err(err) => return Err(err.into()),
         }
 
-        self.repository.replace_transaction(transaction.clone());
+        self.repository.replace_transaction(transaction.clone())?;
         Ok(transaction)
     }
 
@@ -138,14 +141,13 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
     ) -> Result<Transaction, ApplicationError> {
         let account = self
             .repository
-            .find_account_by_name(account_name.value())
+            .find_account_by_name(account_name.value())?
             .ok_or_else(|| ApplicationError::UnknownAccount(account_name.clone()))?;
 
         let mut transaction = self
             .repository
-            .find_transaction_by_split(split_id)
-            .ok_or(ApplicationError::SplitNotFound)?
-            .clone();
+            .find_transaction_by_split(split_id)?
+            .ok_or(ApplicationError::SplitNotFound)?;
 
         match transaction.set_account(split_id, account.id()) {
             Ok(()) => {}
@@ -153,7 +155,7 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
             Err(err) => return Err(err.into()),
         }
 
-        self.repository.replace_transaction(transaction.clone());
+        self.repository.replace_transaction(transaction.clone())?;
         Ok(transaction)
     }
 }
@@ -198,6 +200,7 @@ mod tests {
         assert!(
             ledger
                 .accounts()
+                .unwrap()
                 .iter()
                 .all(|a| a.name().value() != "pending")
         );
@@ -237,13 +240,13 @@ mod tests {
 
         assert_eq!(
             ledger.account_name(transaction.splits()[0].account_id()),
-            Some("Groceries")
+            Ok(Some("Groceries".to_string()))
         );
         assert_eq!(
             transaction.imbalance(),
             Some(&Imbalance::new(Direction::Credit, Money::from_cents(350)))
         );
-        assert_eq!(ledger.transactions().len(), 1);
+        assert_eq!(ledger.transactions().unwrap().len(), 1);
     }
 
     #[test]
@@ -280,7 +283,7 @@ mod tests {
                 )
             ))
         );
-        assert!(ledger.transactions().is_empty());
+        assert!(ledger.transactions().unwrap().is_empty());
     }
 
     #[test]
@@ -305,7 +308,7 @@ mod tests {
             updated.imbalance(),
             Some(&Imbalance::new(Direction::Credit, Money::from_cents(500)))
         );
-        assert_eq!(ledger.transactions().len(), 1);
+        assert_eq!(ledger.transactions().unwrap().len(), 1);
     }
 
     #[test]
@@ -337,7 +340,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             ledger.account_name(updated.splits()[0].account_id()),
-            Some("Checking")
+            Ok(Some("Checking".to_string()))
         );
         assert!(
             ledger

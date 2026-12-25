@@ -108,16 +108,17 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
         &self,
         name: &AccountName,
     ) -> Result<AccountStatement, ApplicationError> {
-        let book = self.repository.book().ok_or(ApplicationError::NoBook)?;
+        let book = self.repository.book()?.ok_or(ApplicationError::NoBook)?;
         let account = self
             .repository
-            .find_account_by_name(name.value())
+            .find_account_by_name(name.value())?
             .ok_or_else(|| ApplicationError::UnknownAccount(name.clone()))?;
+        let accounts = self.repository.accounts()?;
 
         let mut balance = Money::ZERO;
         let mut entries = Vec::new();
 
-        for transaction in self.repository.transactions() {
+        for transaction in self.repository.transactions()? {
             let mut debits = Money::ZERO;
             let mut credits = Money::ZERO;
             for split in transaction
@@ -158,7 +159,7 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
                 transaction_id: transaction.id(),
                 date: transaction.date(),
                 description: transaction.description().clone(),
-                destination: self.destination_for(transaction, account)?,
+                destination: destination_for(&transaction, &account, &accounts)?,
                 direction,
                 amount,
                 balance,
@@ -176,11 +177,11 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
     /// Returns the virtual `Pending` account's ledger: every derived imbalance
     /// of the book, with a running balance of debits minus credits.
     pub fn pending_statement(&self) -> Result<PendingStatement, ApplicationError> {
-        let book = self.repository.book().ok_or(ApplicationError::NoBook)?;
+        let book = self.repository.book()?.ok_or(ApplicationError::NoBook)?;
         let mut balance = Money::ZERO;
         let mut entries = Vec::new();
 
-        for transaction in self.repository.transactions() {
+        for transaction in self.repository.transactions()? {
             let Some(imbalance) = transaction.imbalance() else {
                 continue;
             };
@@ -213,19 +214,18 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
         &self,
         id: TransactionId,
     ) -> Result<TransactionStatement, ApplicationError> {
-        let book = self.repository.book().ok_or(ApplicationError::NoBook)?;
+        let book = self.repository.book()?.ok_or(ApplicationError::NoBook)?;
         let transaction = self
             .repository
-            .transactions()
-            .iter()
+            .transactions()?
+            .into_iter()
             .find(|transaction| transaction.id() == id)
             .ok_or(ApplicationError::TransactionNotFound)?;
+        let accounts = self.repository.accounts()?;
 
         let mut splits = Vec::with_capacity(transaction.splits().len() + 1);
         for split in transaction.splits() {
-            let account = self
-                .repository
-                .accounts()
+            let account = accounts
                 .iter()
                 .find(|account| account.id() == split.account_id())
                 .ok_or(ApplicationError::AccountNotFound)?;
@@ -253,34 +253,32 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
             splits,
         })
     }
+}
 
-    /// Resolves the destination of a transaction as seen from `account`.
-    fn destination_for(
-        &self,
-        transaction: &Transaction,
-        account: &Account,
-    ) -> Result<TransactionDestination, ApplicationError> {
-        if transaction.splits().len() > 2 {
-            return Ok(TransactionDestination::Multiple);
-        }
+/// Resolves the destination of a transaction as seen from `account`.
+fn destination_for(
+    transaction: &Transaction,
+    account: &Account,
+    accounts: &[Account],
+) -> Result<TransactionDestination, ApplicationError> {
+    if transaction.splits().len() > 2 {
+        return Ok(TransactionDestination::Multiple);
+    }
 
-        let other = transaction
-            .splits()
-            .iter()
-            .find(|split| split.account_id() != account.id());
-        match other {
-            Some(split) => {
-                let name = self
-                    .repository
-                    .accounts()
-                    .iter()
-                    .find(|candidate| candidate.id() == split.account_id())
-                    .ok_or(ApplicationError::AccountNotFound)?;
-                Ok(TransactionDestination::Account(name.name().clone()))
-            }
-            None if transaction.has_imbalance() => Ok(TransactionDestination::Pending),
-            None => Ok(TransactionDestination::Account(account.name().clone())),
+    let other = transaction
+        .splits()
+        .iter()
+        .find(|split| split.account_id() != account.id());
+    match other {
+        Some(split) => {
+            let name = accounts
+                .iter()
+                .find(|candidate| candidate.id() == split.account_id())
+                .ok_or(ApplicationError::AccountNotFound)?;
+            Ok(TransactionDestination::Account(name.name().clone()))
         }
+        None if transaction.has_imbalance() => Ok(TransactionDestination::Pending),
+        None => Ok(TransactionDestination::Account(account.name().clone())),
     }
 }
 

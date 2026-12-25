@@ -1,3 +1,4 @@
+use crate::application::RepositoryError;
 use crate::domain::account::account::Account;
 use crate::domain::book::book::Book;
 use crate::domain::transaction::split_id::SplitId;
@@ -10,29 +11,32 @@ use crate::domain::transaction::transaction::Transaction;
 /// in `infrastructure`.
 pub trait LedgerRepository {
     /// Returns the book, if one has been created.
-    fn book(&self) -> Option<&Book>;
+    fn book(&self) -> Result<Option<Book>, RepositoryError>;
 
     /// Stores the book of the ledger.
-    fn save_book(&mut self, book: Book);
+    fn save_book(&mut self, book: Book) -> Result<(), RepositoryError>;
 
     /// Returns all accounts of the book.
-    fn accounts(&self) -> &[Account];
+    fn accounts(&self) -> Result<Vec<Account>, RepositoryError>;
 
     /// Finds an account by its exact name.
-    fn find_account_by_name(&self, name: &str) -> Option<&Account>;
+    fn find_account_by_name(&self, name: &str) -> Result<Option<Account>, RepositoryError>;
 
     /// Stores a new account.
-    fn save_account(&mut self, account: Account);
+    fn save_account(&mut self, account: Account) -> Result<(), RepositoryError>;
 
-    /// Returns all transactions of the book.
-    fn transactions(&self) -> &[Transaction];
+    /// Returns all transactions of the book, with their derived imbalances.
+    fn transactions(&self) -> Result<Vec<Transaction>, RepositoryError>;
 
     /// Finds the transaction that contains the given split identifier.
-    fn find_transaction_by_split(&self, split_id: SplitId) -> Option<&Transaction>;
+    fn find_transaction_by_split(
+        &self,
+        split_id: SplitId,
+    ) -> Result<Option<Transaction>, RepositoryError>;
 
     /// Stores a new transaction.
-    fn save_transaction(&mut self, transaction: Transaction);
+    fn save_transaction(&mut self, transaction: Transaction) -> Result<(), RepositoryError>;
 
     /// Replaces an existing transaction with the same identifier.
-    fn replace_transaction(&mut self, transaction: Transaction);
+    fn replace_transaction(&mut self, transaction: Transaction) -> Result<(), RepositoryError>;
 }

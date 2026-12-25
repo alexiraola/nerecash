@@ -158,7 +158,7 @@ fn edits_split_amount_and_account_without_showing_imbalance_in_real_accounts() {
     let mut repository = InMemoryLedger::default();
     let mut ledger = Ledger::new(&mut repository);
     seed(&mut ledger).unwrap();
-    let split_id = ledger.transactions()[2].splits()[0].id();
+    let split_id = ledger.transactions().unwrap()[2].splits()[0].id();
 
     let mut output = Vec::new();
     let script = format!(
@@ -252,8 +252,8 @@ fn shows_all_splits_including_the_derived_pending_imbalance() {
     let mut repository = InMemoryLedger::default();
     let mut ledger = Ledger::new(&mut repository);
     seed(&mut ledger).unwrap();
-    let tx_id = ledger.transactions()[2].id();
-    let split_id = ledger.transactions()[2].splits()[0].id();
+    let tx_id = ledger.transactions().unwrap()[2].id();
+    let split_id = ledger.transactions().unwrap()[2].splits()[0].id();
 
     let mut output = Vec::new();
     let script = format!("list transaction {tx_id}\nquit\n");

@@ -17,7 +17,7 @@ use crate::domain::transaction::transaction_description::TransactionDescription;
 ///
 /// Does nothing when the ledger already has a book.
 pub fn seed<R: LedgerRepository>(ledger: &mut Ledger<'_, R>) -> Result<(), Box<dyn Error>> {
-    if ledger.book().is_some() {
+    if ledger.book()?.is_some() {
         return Ok(());
     }
 

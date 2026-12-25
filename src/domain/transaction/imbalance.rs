@@ -5,8 +5,9 @@ use super::direction::Direction;
 /// The unbalanced remainder of a transaction.
 ///
 /// An imbalance is derived by [`Transaction`](super::transaction::Transaction)
-/// from its assigned splits. It has no account and is read-only; when present,
-/// it is persisted as a split with a null account id.
+/// from its assigned splits. It has no account, is read-only and is not
+/// persisted: repositories store only assigned splits and reconstruct it on
+/// load.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Imbalance {
     direction: Direction,

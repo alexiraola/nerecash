@@ -43,7 +43,7 @@ pub fn run<R: BufRead, W: Write, S: LedgerRepository>(
     mut output: W,
     ledger: &mut Ledger<'_, S>,
 ) -> io::Result<()> {
-    if let Some(book) = ledger.book() {
+    if let Some(book) = ledger.book().map_err(io::Error::other)? {
         writeln!(output, "Book: {} ({})", book.name(), book.base_currency())?;
     }
     writeln!(output, "Type 'help' for commands, 'quit' to exit.")?;
@@ -86,7 +86,9 @@ fn list<S: LedgerRepository>(
     tokens: &[String],
 ) -> Result<Option<String>, String> {
     match tokens.get(1).map(String::as_str) {
-        Some("accounts") if tokens.len() == 2 => Ok(Some(format_accounts(ledger))),
+        Some("accounts") if tokens.len() == 2 => Ok(Some(
+            format_accounts(ledger).map_err(|err| err.to_string())?,
+        )),
         Some("account") if tokens.len() == 3 => {
             if is_pending_account_name(&tokens[2]) {
                 let statement = ledger.pending_statement().map_err(|err| err.to_string())?;
@@ -234,10 +236,12 @@ fn describe_change(action: &str, subject: &str, transaction: &Transaction) -> St
     message
 }
 
-fn format_accounts<S: LedgerRepository>(ledger: &Ledger<'_, S>) -> String {
+fn format_accounts<S: LedgerRepository>(
+    ledger: &Ledger<'_, S>,
+) -> Result<String, crate::application::RepositoryError> {
     let headers = [("ACCOUNT", Align::Left), ("TYPE", Align::Left)];
     let rows = ledger
-        .accounts()
+        .accounts()?
         .iter()
         .map(|account| {
             vec![
@@ -247,7 +251,7 @@ fn format_accounts<S: LedgerRepository>(ledger: &Ledger<'_, S>) -> String {
         })
         .collect::<Vec<_>>();
 
-    render_table(&headers, &rows)
+    Ok(render_table(&headers, &rows))
 }
 
 fn format_account_statement(statement: &AccountStatement) -> String {

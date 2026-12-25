@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use crate::application::RepositoryError;
 use crate::application::ports::LedgerRepository;
 use crate::domain::account::account::Account;
 use crate::domain::account::account_name::AccountName;
@@ -55,6 +56,8 @@ pub enum ApplicationError {
     BalanceOverflow,
     /// The domain rejected the transaction.
     Transaction(TransactionError),
+    /// The repository could not complete the operation.
+    Repository(RepositoryError),
 }
 
 impl fmt::Display for ApplicationError {
@@ -74,6 +77,7 @@ impl fmt::Display for ApplicationError {
             Self::SplitNotFound => write!(f, "no split has the given id"),
             Self::BalanceOverflow => write!(f, "account balance overflowed"),
             Self::Transaction(err) => write!(f, "invalid transaction: {err}"),
+            Self::Repository(err) => write!(f, "{err}"),
         }
     }
 }
@@ -82,6 +86,7 @@ impl std::error::Error for ApplicationError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Transaction(err) => Some(err),
+            Self::Repository(err) => Some(err),
             _ => None,
         }
     }
@@ -90,6 +95,12 @@ impl std::error::Error for ApplicationError {
 impl From<TransactionError> for ApplicationError {
     fn from(err: TransactionError) -> Self {
         Self::Transaction(err)
+    }
+}
+
+impl From<RepositoryError> for ApplicationError {
+    fn from(err: RepositoryError) -> Self {
+        Self::Repository(err)
     }
 }
 
@@ -105,26 +116,32 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
     }
 
     /// Returns the book, if created.
-    pub fn book(&self) -> Option<&Book> {
+    pub fn book(&self) -> Result<Option<Book>, RepositoryError> {
         self.repository.book()
     }
 
     /// Returns the accounts of the book.
-    pub fn accounts(&self) -> &[Account] {
+    pub fn accounts(&self) -> Result<Vec<Account>, RepositoryError> {
         self.repository.accounts()
     }
 
     /// Returns the name of an account, if it exists.
-    pub fn account_name(&self, id: crate::domain::account::account_id::AccountId) -> Option<&str> {
-        self.repository
-            .accounts()
-            .iter()
+    pub fn account_name(
+        &self,
+        id: crate::domain::account::account_id::AccountId,
+    ) -> Result<Option<String>, RepositoryError> {
+        Ok(self
+            .repository
+            .accounts()?
+            .into_iter()
             .find(|account| account.id() == id)
-            .map(|account| account.name().value())
+            .map(|account| account.name().value().to_string()))
     }
 
     /// Returns the transactions of the book.
-    pub fn transactions(&self) -> &[crate::domain::transaction::transaction::Transaction] {
+    pub fn transactions(
+        &self,
+    ) -> Result<Vec<crate::domain::transaction::transaction::Transaction>, RepositoryError> {
         self.repository.transactions()
     }
 }
