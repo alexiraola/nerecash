@@ -28,6 +28,15 @@ pub trait LedgerRepository {
     /// Returns all transactions of the book, with their derived imbalances.
     fn transactions(&self) -> Result<Vec<Transaction>, RepositoryError>;
 
+    /// Returns transactions that have a derived imbalance (pending), ordered by date.
+    fn pending_transactions(&self) -> Result<Vec<Transaction>, RepositoryError> {
+        Ok(self
+            .transactions()?
+            .into_iter()
+            .filter(Transaction::has_imbalance)
+            .collect())
+    }
+
     /// Finds the transaction that contains the given split identifier.
     fn find_transaction_by_split(
         &self,

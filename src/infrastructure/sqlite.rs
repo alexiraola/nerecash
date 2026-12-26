@@ -47,9 +47,10 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS splits (
         id TEXT PRIMARY KEY,
         transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
-        account_id TEXT NOT NULL REFERENCES accounts(id),
+        account_id TEXT REFERENCES accounts(id),
         direction TEXT NOT NULL CHECK (direction IN ('debit', 'credit')),
-        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0)
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+        CHECK (account_id IS NOT NULL OR id LIKE 'pending:%')
     );
 ";
 
@@ -120,7 +121,7 @@ impl SqliteLedger {
             .connection
             .prepare(
                 "SELECT id, account_id, direction, amount_cents \
-                 FROM splits WHERE transaction_id = ?1 ORDER BY rowid",
+                 FROM splits WHERE transaction_id = ?1 AND account_id IS NOT NULL ORDER BY rowid",
             )
             .map_err(storage)?;
         let rows = statement
@@ -330,7 +331,7 @@ impl LedgerRepository for SqliteLedger {
             .connection
             .prepare(
                 "SELECT transaction_id, id, account_id, direction, amount_cents \
-                 FROM splits ORDER BY rowid",
+                 FROM splits WHERE account_id IS NOT NULL ORDER BY rowid",
             )
             .map_err(storage)?;
         let rows = statement
@@ -369,6 +370,40 @@ impl LedgerRepository for SqliteLedger {
             .collect()
     }
 
+    fn pending_transactions(&self) -> Result<Vec<Transaction>, RepositoryError> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT t.id, t.date, t.description \
+                 FROM transactions t \
+                 JOIN splits s ON s.transaction_id = t.id AND s.account_id IS NULL \
+                 ORDER BY t.date, t.id",
+            )
+            .map_err(storage)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(storage)?;
+
+        let mut transactions = Vec::new();
+        for row in rows {
+            let (id, date, description) = row.map_err(storage)?;
+            let id: TransactionId = parse(id, "transaction id")?;
+            let transaction = self.load_transaction(id)?.ok_or_else(|| {
+                RepositoryError::InvalidData("pending transaction missing".to_string())
+            })?;
+            // load_transaction already rebuilds from real splits; keep date/description consistent
+            let _ = (date, description);
+            transactions.push(transaction);
+        }
+        Ok(transactions)
+    }
+
     fn find_transaction_by_split(
         &self,
         split_id: SplitId,
@@ -376,7 +411,7 @@ impl LedgerRepository for SqliteLedger {
         let transaction_id = self
             .connection
             .query_row(
-                "SELECT transaction_id FROM splits WHERE id = ?1",
+                "SELECT transaction_id FROM splits WHERE id = ?1 AND account_id IS NOT NULL",
                 params![split_id.to_string()],
                 |row| row.get::<_, String>(0),
             )
@@ -451,6 +486,20 @@ fn insert_splits(
                     split.account_id().to_string(),
                     split.direction().as_str(),
                     split.amount().cents(),
+                ],
+            )
+            .map_err(storage)?;
+    }
+    if let Some(imbalance) = transaction.imbalance() {
+        sqlite_tx
+            .execute(
+                "INSERT INTO splits (id, transaction_id, account_id, direction, amount_cents) \
+                 VALUES (?1, ?2, NULL, ?3, ?4)",
+                params![
+                    format!("pending:{}", transaction.id()),
+                    transaction.id().to_string(),
+                    imbalance.direction().as_str(),
+                    imbalance.amount().cents(),
                 ],
             )
             .map_err(storage)?;
@@ -742,5 +791,66 @@ mod tests {
             ))
         );
         assert_eq!(TransactionId::new().to_string().len(), 36);
+    }
+
+    #[test]
+    fn stores_pending_imbalance_as_null_account_split_and_queries_it() {
+        let mut repository = SqliteLedger::open_in_memory().unwrap();
+        let mut ledger = Ledger::new(&mut repository);
+
+        ledger
+            .create_book(
+                BookName::new("Personal").unwrap(),
+                Currency::new("EUR").unwrap(),
+            )
+            .unwrap();
+        ledger
+            .create_account(AccountName::new("Checking").unwrap(), AccountType::Asset)
+            .unwrap();
+
+        let tx = ledger
+            .add_transaction(
+                Date::new(2026, 1, 1).unwrap(),
+                TransactionDescription::new("Unassigned").unwrap(),
+                vec![SplitInput {
+                    account_name: AccountName::new("Checking").unwrap(),
+                    direction: Direction::Debit,
+                    amount: Money::from_cents(1234),
+                }],
+            )
+            .unwrap();
+
+        // The derived imbalance is materialized as a split row with NULL account_id.
+        let count: i64 = repository
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM splits WHERE transaction_id = ?1",
+                params![tx.id().to_string()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 2); // 1 real + 1 derived pending
+        // one is null, so MIN(account_id) over the two rows may be the real one; check explicitly
+        let nulls: i64 = repository
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM splits WHERE transaction_id = ?1 AND account_id IS NULL",
+                params![tx.id().to_string()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(nulls, 1);
+
+        // But domain loading sees only the real split and derives the imbalance.
+        let loaded = repository.transactions().unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].splits().len(), 1);
+        assert!(loaded[0].has_imbalance());
+
+        // Fast pending query returns it.
+        let pending = repository.pending_transactions().unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].id(), tx.id());
+        assert!(pending[0].has_imbalance());
     }
 }

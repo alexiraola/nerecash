@@ -181,7 +181,7 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
         let mut balance = Money::ZERO;
         let mut entries = Vec::new();
 
-        for transaction in self.repository.transactions()? {
+        for transaction in self.repository.pending_transactions()? {
             let Some(imbalance) = transaction.imbalance() else {
                 continue;
             };
