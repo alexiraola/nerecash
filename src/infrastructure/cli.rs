@@ -1,13 +1,15 @@
+use std::collections::HashSet;
 use std::io::{self, BufRead, Write};
 use std::str::FromStr;
 
 use crate::application::ledger::{
-    AccountStatement, Ledger, PENDING_ACCOUNT_NAME, PendingStatement, SplitAccount, SplitInput,
-    TransactionDestination, TransactionStatement, is_pending_account_name,
+    AccountBalance, AccountStatement, Ledger, PENDING_ACCOUNT_NAME, PendingStatement, SplitAccount,
+    SplitInput, TransactionDestination, TransactionStatement, is_pending_account_name,
 };
 use crate::application::ports::LedgerRepository;
+use crate::domain::account::account_id::AccountId;
 use crate::domain::account::account_name::AccountName;
-use crate::domain::account::account_type::AccountType;
+use crate::domain::account::account_type::{AccountType, NormalBalance};
 use crate::domain::date::Date;
 use crate::domain::money::Money;
 use crate::domain::transaction::direction::Direction;
@@ -236,22 +238,71 @@ fn describe_change(action: &str, subject: &str, transaction: &Transaction) -> St
     message
 }
 
-fn format_accounts<S: LedgerRepository>(
-    ledger: &Ledger<'_, S>,
-) -> Result<String, crate::application::RepositoryError> {
-    let headers = [("ACCOUNT", Align::Left), ("TYPE", Align::Left)];
-    let rows = ledger
-        .accounts()?
-        .iter()
-        .map(|account| {
-            vec![
-                account.name().value().to_string(),
-                account.account_type().to_string(),
-            ]
-        })
-        .collect::<Vec<_>>();
-
+fn format_accounts<S: LedgerRepository>(ledger: &Ledger<'_, S>) -> Result<String, String> {
+    let balances = ledger.account_balances().map_err(|err| err.to_string())?;
+    let headers = [
+        ("ACCOUNT", Align::Left),
+        ("TYPE", Align::Left),
+        ("BALANCE", Align::Right),
+    ];
+    let rows = account_tree_rows(&balances);
     Ok(render_table(&headers, &rows))
+}
+
+fn account_tree_rows(balances: &[AccountBalance]) -> Vec<Vec<String>> {
+    fn children_of(parent: AccountId, balances: &[AccountBalance]) -> Vec<&AccountBalance> {
+        balances
+            .iter()
+            .filter(|balance| balance.account.parent() == Some(parent))
+            .collect()
+    }
+
+    fn walk(
+        item: &AccountBalance,
+        balances: &[AccountBalance],
+        depth: usize,
+        visited: &mut HashSet<AccountId>,
+        rows: &mut Vec<Vec<String>>,
+    ) {
+        let id = item.account.id();
+        if !visited.insert(id) {
+            return;
+        }
+        let indent = "  ".repeat(depth);
+        rows.push(vec![
+            format!("{indent}{}", item.account.name().value()),
+            item.account.account_type().to_string(),
+            display_balance(item.balance, item.account.account_type()).to_string(),
+        ]);
+        for child in children_of(id, balances) {
+            walk(child, balances, depth + 1, visited, rows);
+        }
+    }
+
+    let mut rows = Vec::with_capacity(balances.len());
+    let mut visited = HashSet::new();
+    let ids: HashSet<AccountId> = balances
+        .iter()
+        .map(|balance| balance.account.id())
+        .collect();
+
+    for item in balances {
+        let is_root = match item.account.parent() {
+            None => true,
+            Some(parent) => !ids.contains(&parent),
+        };
+        if is_root {
+            walk(item, balances, 0, &mut visited, &mut rows);
+        }
+    }
+
+    for item in balances {
+        if !visited.contains(&item.account.id()) {
+            walk(item, balances, 0, &mut visited, &mut rows);
+        }
+    }
+
+    rows
 }
 
 fn format_account_statement(statement: &AccountStatement) -> String {
@@ -274,7 +325,7 @@ fn format_account_statement(statement: &AccountStatement) -> String {
                 destination_label(&entry.destination),
                 movement_cell(entry.direction, Direction::Debit, entry.amount),
                 movement_cell(entry.direction, Direction::Credit, entry.amount),
-                entry.balance.to_string(),
+                display_balance(entry.balance, statement.account_type).to_string(),
                 entry.transaction_id.to_string(),
             ]
         })
@@ -363,6 +414,15 @@ fn destination_label(destination: &TransactionDestination) -> String {
     }
 }
 
+/// Presents a debit-minus-credit balance with the sign of the account's normal
+/// side, so a normal balance is positive for every account type.
+fn display_balance(balance: Money, account_type: AccountType) -> Money {
+    match account_type.normal_balance() {
+        NormalBalance::Debit => balance,
+        NormalBalance::Credit => -balance,
+    }
+}
+
 fn movement_cell(direction: Direction, column: Direction, amount: Money) -> String {
     if direction == column {
         amount.to_string()
@@ -387,17 +447,27 @@ fn render_table(headers: &[(&str, Align)], rows: &[Vec<String>]) -> String {
 
     let titles: Vec<&str> = headers.iter().map(|(title, _)| *title).collect();
     let alignments: Vec<Align> = headers.iter().map(|(_, align)| *align).collect();
-    let separator: Vec<String> = widths.iter().map(|width| "-".repeat(*width)).collect();
-    let mut out = format_row(&titles, &alignments, &widths);
+    let mut out = format_border(&widths, ('┌', '┬', '┐'));
     out.push('\n');
-    out.push_str(&format_row(&separator, &alignments, &widths));
+    out.push_str(&format_row(&titles, &alignments, &widths));
+    out.push('\n');
+    out.push_str(&format_border(&widths, ('├', '┼', '┤')));
     for row in rows {
         out.push('\n');
         out.push_str(&format_row(row, &alignments, &widths));
     }
     out.push('\n');
-    out.push_str(&format_row(&separator, &alignments, &widths));
+    out.push_str(&format_border(&widths, ('└', '┴', '┘')));
     out
+}
+
+fn format_border(widths: &[usize], corners: (char, char, char)) -> String {
+    let (left, middle, right) = corners;
+    let cells = widths
+        .iter()
+        .map(|width| "─".repeat(width + 2))
+        .collect::<Vec<_>>();
+    format!("{left}{}{right}", cells.join(&middle.to_string()))
 }
 
 fn format_row(cells: &[impl AsRef<str>], alignments: &[Align], widths: &[usize]) -> String {
@@ -409,7 +479,7 @@ fn format_row(cells: &[impl AsRef<str>], alignments: &[Align], widths: &[usize])
             Align::Right => format!("{:>width$}", cell.as_ref(), width = width),
         })
         .collect::<Vec<_>>();
-    format!("| {} |", cells.join(" | "))
+    format!("│ {} │", cells.join(" │ "))
 }
 
 /// Splits a command line on whitespace, allowing double-quoted arguments.
@@ -450,6 +520,118 @@ fn tokenize(line: &str) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formats_accounts_as_tree_with_balances() {
+        use crate::domain::account::account::Account;
+        use crate::domain::timestamp::Timestamp;
+
+        let root_id = AccountId::new();
+        let root = Account::new(
+            root_id,
+            None,
+            AccountName::new("Assets").unwrap(),
+            None,
+            None,
+            AccountType::Asset,
+            Timestamp::from_unix_seconds(0),
+        );
+        let child = Account::new(
+            AccountId::new(),
+            None,
+            AccountName::new("Checking").unwrap(),
+            None,
+            Some(root_id),
+            AccountType::Asset,
+            Timestamp::from_unix_seconds(0),
+        );
+        let other = Account::new(
+            AccountId::new(),
+            None,
+            AccountName::new("Groceries").unwrap(),
+            None,
+            None,
+            AccountType::Expense,
+            Timestamp::from_unix_seconds(0),
+        );
+        let income = Account::new(
+            AccountId::new(),
+            None,
+            AccountName::new("Salary").unwrap(),
+            None,
+            None,
+            AccountType::Income,
+            Timestamp::from_unix_seconds(0),
+        );
+
+        let rows = account_tree_rows(&[
+            AccountBalance {
+                account: root,
+                balance: Money::from_cents(1000),
+            },
+            AccountBalance {
+                account: child,
+                balance: Money::from_cents(1000),
+            },
+            AccountBalance {
+                account: other,
+                balance: Money::from_cents(-500),
+            },
+            AccountBalance {
+                account: income,
+                balance: Money::from_cents(-250_000),
+            },
+        ]);
+
+        assert_eq!(
+            rows,
+            vec![
+                vec![
+                    "Assets".to_string(),
+                    "asset".to_string(),
+                    "10.00".to_string()
+                ],
+                vec![
+                    "  Checking".to_string(),
+                    "asset".to_string(),
+                    "10.00".to_string()
+                ],
+                vec![
+                    "Groceries".to_string(),
+                    "expense".to_string(),
+                    "-5.00".to_string()
+                ],
+                vec![
+                    "Salary".to_string(),
+                    "income".to_string(),
+                    "2500.00".to_string()
+                ],
+            ]
+        );
+    }
+
+    #[test]
+    fn presents_credit_normal_balances_as_positive() {
+        let balance = Money::from_cents(-250_000);
+        assert_eq!(
+            display_balance(balance, AccountType::Asset),
+            Money::from_cents(-250_000)
+        );
+        assert_eq!(
+            display_balance(balance, AccountType::Expense),
+            Money::from_cents(-250_000)
+        );
+        for account_type in [
+            AccountType::Liability,
+            AccountType::Equity,
+            AccountType::Income,
+        ] {
+            assert_eq!(
+                display_balance(balance, account_type),
+                Money::from_cents(250_000)
+            );
+        }
+    }
 
     #[test]
     fn tokenizes_quoted_descriptions() {

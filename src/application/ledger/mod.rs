@@ -18,7 +18,7 @@ pub(crate) mod test_support;
 
 pub use commands::SplitInput;
 pub use statements::{
-    AccountEntry, AccountStatement, PendingEntry, PendingStatement, SplitAccount,
+    AccountBalance, AccountEntry, AccountStatement, PendingEntry, PendingStatement, SplitAccount,
     TransactionDestination, TransactionSplitView, TransactionStatement,
 };
 

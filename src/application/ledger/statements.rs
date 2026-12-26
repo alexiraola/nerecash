@@ -95,7 +95,48 @@ pub struct TransactionStatement {
     pub splits: Vec<TransactionSplitView>,
 }
 
+/// An account with its net balance in the book's base currency.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountBalance {
+    pub account: Account,
+    /// Net balance computed as debits minus credits.
+    pub balance: Money,
+}
+
 impl<'a, R: LedgerRepository> Ledger<'a, R> {
+    /// Returns every account with its net balance (debits minus credits) in the
+    /// book's base currency.
+    pub fn account_balances(&self) -> Result<Vec<AccountBalance>, ApplicationError> {
+        if self.repository.book()?.is_none() {
+            return Err(ApplicationError::NoBook);
+        }
+        let accounts = self.repository.accounts()?;
+        let transactions = self.repository.transactions()?;
+
+        let mut result = Vec::with_capacity(accounts.len());
+        for account in accounts {
+            let mut balance = Money::ZERO;
+            for transaction in &transactions {
+                for split in transaction
+                    .splits()
+                    .iter()
+                    .filter(|split| split.account_id() == account.id())
+                {
+                    let signed = match split.direction() {
+                        Direction::Debit => split.amount(),
+                        Direction::Credit => -split.amount(),
+                    };
+                    balance = balance
+                        .checked_add(signed)
+                        .map_err(|_| ApplicationError::BalanceOverflow)?;
+                }
+            }
+            result.push(AccountBalance { account, balance });
+        }
+
+        Ok(result)
+    }
+
     /// Returns the ledger of one account, with one row per transaction and a
     /// running balance computed as debits minus credits in the book's base
     /// currency.
@@ -365,6 +406,43 @@ mod tests {
         assert_eq!(statement.entries[0].direction, Direction::Credit);
         assert_eq!(statement.entries[0].amount, Money::from_cents(500));
         assert_eq!(statement.entries[0].balance, Money::from_cents(-500));
+    }
+
+    #[test]
+    fn returns_balances_for_all_accounts() {
+        let mut repository = TestRepository::default();
+        let mut ledger = ledger(&mut repository);
+
+        ledger
+            .add_transaction(
+                Date::new(2026, 12, 1).unwrap(),
+                TransactionDescription::new("Salary").unwrap(),
+                vec![
+                    split("Checking", Direction::Debit, 100_000),
+                    split("Groceries", Direction::Credit, 100_000),
+                ],
+            )
+            .unwrap();
+        ledger
+            .add_transaction(
+                Date::new(2026, 12, 5).unwrap(),
+                TransactionDescription::new("Coffee").unwrap(),
+                vec![split("Checking", Direction::Credit, 300)],
+            )
+            .unwrap();
+
+        let balances = ledger.account_balances().unwrap();
+        let checking = balances
+            .iter()
+            .find(|balance| balance.account.name().value() == "Checking")
+            .unwrap();
+        let groceries = balances
+            .iter()
+            .find(|balance| balance.account.name().value() == "Groceries")
+            .unwrap();
+
+        assert_eq!(checking.balance, Money::from_cents(99_700));
+        assert_eq!(groceries.balance, Money::from_cents(-100_000));
     }
 
     #[test]
