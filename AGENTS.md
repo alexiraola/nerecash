@@ -18,7 +18,10 @@ and explicit domain model over convenience or framework coupling.
 
 ## Repository layout
 
-This is a single Cargo package with both a library and a binary:
+This is a Cargo workspace. The root package is the reusable accounting engine;
+`desktop/` is the Tauri desktop app that consumes it as a crate.
+
+### Engine (Rust, root crate)
 
 - `src/lib.rs`: public library entry point. The reusable engine lives here.
 - `src/main.rs`: binary entry point. Keep it thin; it should only wire drivers
@@ -32,7 +35,7 @@ This is a single Cargo package with both a library and a binary:
     and derived views) and `mod.rs` (`Ledger` facade, shared errors and input
     types). `use_cases.rs` re-exports the context for compatibility.
 - `src/infrastructure/`: implementations of application ports and drivers, such
-  as in-memory/persistent storage, CLI, seed and, later, Tauri commands.
+  as in-memory/persistent storage, CLI, seed and Tauri-facing adapters.
 
 Expected module paths:
 
@@ -45,6 +48,28 @@ src/infrastructure/
 ```
 
 Add `mod` declarations in `src/lib.rs` as new modules are created.
+
+### Desktop app (`desktop/`)
+
+- `desktop/src-tauri/`: Tauri Rust shell. It is an infrastructure driver: state
+  wiring, commands, and DTO mapping. It must not contain business rules.
+- `desktop/src/`: React + TypeScript frontend (Vite), with hexagonal
+  architecture:
+
+```text
+desktop/src/
+  domain/                 # frontend domain models and frontend rules
+  application/
+    ports/                # TypeScript interfaces owned by application
+    <context>/            # use cases grouped by context
+  infrastructure/
+    tauri/                # Tauri adapters implementing ports (invoke)
+  ui/
+    <feature>/
+      <Feature>Page.tsx   # view component
+      use<Feature>.ts     # hook controller
+      <Feature>State.ts   # immutable view model/state transitions
+```
 
 ## Current state
 
@@ -63,15 +88,18 @@ Implemented:
 Also implemented:
 
 - Application `Ledger` use cases (`commands` and `statements`), `LedgerRepository`
-  port and in-memory implementation, seeded demo book and REPL CLI.
+  port and in-memory/SQLite implementations, seeded demo book and REPL CLI.
 - Account statements (one row per transaction with destination), the derived
   virtual `Pending` account for imbalances, and per-transaction split details.
+- GnuCash XML import (`sync` command).
+- Tauri desktop shell (`desktop/`) with a first vertical slice: nested accounts
+  list with balances.
 
 Not implemented yet:
 
-- `Book` ownership of accounts and transactions as aggregates, and persistent
-  storage (beyond in-memory).
-- GnuCash import and Tauri interface.
+- `Book` ownership of accounts and transactions as aggregates.
+- Frontend feature coverage beyond the accounts list (transaction list/detail,
+  create/edit flows).
 
 ## Development priority
 
@@ -114,6 +142,46 @@ Work in this order unless the user asks otherwise:
   run infrastructure drivers.
 - Do not put accounting rules in CLI commands, Tauri commands or storage code.
 
+## Frontend architecture rules
+
+The frontend (`desktop/src/`) follows the same hexagonal direction as the
+engine: dependencies point inward, and Tauri is just an adapter.
+
+- `desktop/src/domain/`: frontend domain models and rules that belong to the UI
+  (for example `Book`, `Account`, `Money`, formatting/parsing/validation rules).
+  No React, no Tauri, no browser/transport concerns.
+- `desktop/src/application/`: frontend use cases grouped by context and ports
+  owned by the application.
+  - `application/ports/`: TypeScript interfaces defining external boundaries,
+    expressed in frontend domain types.
+  - `application/<context>/`: use cases orchestrating ports and domain models.
+  - Application may depend on `domain` and `ports`, but not on
+    `infrastructure` or `ui`.
+- `desktop/src/infrastructure/tauri/`: Tauri adapters implementing application
+  ports. This is the only place that calls `invoke` or imports
+  `@tauri-apps/*`. Map transport DTOs to frontend domain models here; do not
+  leak raw Tauri shapes into `ui` or `domain`.
+- `desktop/src/ui/<feature>/`: one folder per feature/screen with:
+  - `<Feature>Page.tsx` (or similar): component responsible for rendering the
+    view from state and for view-lifecycle effects (`useEffect`). No business
+    rules and no direct Tauri calls.
+  - `use<Feature>.ts`: hook acting as the controller. It receives the use case
+    (or port) dependency, owns the screen state, handles events (`click`,
+    `submit`, `refresh`, etc.), and exposes `{ state, ...handlers }`.
+  - `<Feature>State.ts`: immutable view-model/state for the screen. It contains
+    all screen state and transition methods that return new instances (no
+    mutation).
+
+View-state rules:
+
+- Keep a single `useState` in the controller hook; the whole screen state lives
+  inside that value.
+- The view model/state is separate from domain models: domain represents
+  business concepts; view model represents screen state and transitions.
+- Prefer immutable transitions (`state.loading()`, `state.loaded(...)`,
+  `state.failed(...)`) over mutating fields.
+- Components consume controller output; they do not own feature business logic.
+
 ## Rust conventions
 
 - Use the 2024 edition already configured in `Cargo.toml`.
@@ -144,6 +212,15 @@ cargo test
 ```
 
 If formatting changes are needed, run `cargo fmt` first, then rerun the checks.
+
+When frontend (`desktop/`) changes are involved, also run:
+
+```bash
+cd desktop && pnpm run build
+```
+
+This checks TypeScript and the production build. Add focused frontend tests when
+the project has a test runner configured for them.
 
 Tests should cover:
 
