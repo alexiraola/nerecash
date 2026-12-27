@@ -1,1 +1,7 @@
-/target
+target/
+*.sqlite
+/desktop/src-tauri/gen
+/desktop/node_modules
+/desktop/dist
+
+

@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "desktop/src-tauri"]
+resolver = "3"
+
 [package]
 name = "nerecash"
 version = "0.1.0"

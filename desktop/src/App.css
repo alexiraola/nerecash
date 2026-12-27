@@ -1,0 +1,255 @@
+:root {
+  --bg: #f6f3ee;
+  --bg-accent: #ece6dc;
+  --panel: #fffdf9;
+  --ink: #1f2a2e;
+  --muted: #6b7280;
+  --line: #ddd6ca;
+  --accent: #2f6f62;
+  --accent-soft: #e6f0ed;
+  --danger: #9b3d2e;
+  --radius: 14px;
+  --shadow: 0 8px 24px rgba(31, 42, 46, 0.06);
+  font-family: "Iosevka", "JetBrains Mono", "SFMono-Regular", ui-monospace, monospace;
+  color: var(--ink);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 400px at 10% -10%, #e8efe9 0%, transparent 70%),
+    linear-gradient(180deg, var(--bg) 0%, #f2eee8 100%);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.app {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px 24px 40px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+h1 {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.header-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid #cfe0da;
+}
+
+.button {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 9px 14px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: #f7f4ee;
+  border-color: #cfc6b7;
+}
+
+.button:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.panel-head,
+.account-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 180px;
+  gap: 16px;
+  align-items: center;
+}
+
+.panel-head {
+  padding: 14px 20px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  background: #fbf8f3;
+}
+
+.col-balance,
+.balance {
+  text-align: right;
+}
+
+.status {
+  padding: 18px 20px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.status.error {
+  color: var(--danger);
+}
+
+.accounts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.accounts > li + li .account-row,
+.account-children > li .account-row {
+  border-top: 1px solid #ebe5da;
+}
+
+.account-row {
+  padding: 13px 20px;
+  font-size: 14px;
+}
+
+.account-row:hover {
+  background: #faf7f2;
+}
+
+.name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tree-marker {
+  color: #a39a8d;
+  width: 14px;
+  flex: 0 0 14px;
+  font-size: 12px;
+}
+
+.account-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-type {
+  color: var(--muted);
+  font-size: 13px;
+  text-transform: capitalize;
+}
+
+.balance {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.balance.negative {
+  color: var(--danger);
+}
+
+.balance.zero {
+  color: #8a8f94;
+}
+
+.account-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 800px) {
+  .app {
+    padding: 20px 14px 28px;
+  }
+
+  .header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .header-meta {
+    justify-content: space-between;
+  }
+
+  h1 {
+    font-size: 32px;
+  }
+
+  .panel-head,
+  .account-row {
+    grid-template-columns: minmax(0, 1fr) 92px 120px;
+    gap: 10px;
+  }
+
+  .panel-head {
+    padding: 12px 14px;
+  }
+
+  .account-row {
+    padding: 12px 14px;
+  }
+}
