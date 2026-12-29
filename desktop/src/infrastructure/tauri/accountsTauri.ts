@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Account } from "../../domain/account";
 import type { AccountType, NormalBalance } from "../../domain/account";
 import { AccountsBook } from "../../domain/accountsBook";
-import type { AccountsPort } from "../../application/ports/accountsPort";
+import type { AccountsPort, NewAccountInput } from "../../application/ports/accountsPort";
 
 type AccountRowDto = {
   id: string;
@@ -35,5 +35,17 @@ export class TauriAccounts implements AccountsPort {
           }),
       ),
     );
+  }
+
+  async createAccount(input: NewAccountInput): Promise<void> {
+    await invoke("create_account", {
+      input: {
+        name: input.name,
+        code: input.code,
+        description: input.description,
+        parent_id: input.parentId,
+        account_type: input.accountType,
+      },
+    });
   }
 }

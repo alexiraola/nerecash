@@ -1,6 +1,8 @@
 import { useCallback, useState } from "react";
 import type { ListAccounts } from "../../application/accounts/listAccounts";
+import type { CreateAccount } from "../../application/accounts/createAccount";
 import { AccountsState } from "./AccountsState";
+import type { AccountFormDraft } from "./AccountsState";
 
 function errorMessage(error: unknown): string {
   if (typeof error === "string") return error;
@@ -11,21 +13,51 @@ function errorMessage(error: unknown): string {
       return typeof code === "string" ? `${code}: ${message}` : message;
     }
   }
-  return "Failed to load accounts";
+  return "Something went wrong";
 }
 
-export function useAccounts(listAccounts: ListAccounts) {
+export function useAccounts(listAccounts: ListAccounts, createAccount: CreateAccount) {
   const [state, setState] = useState<AccountsState>(AccountsState.loading());
 
   const refresh = useCallback(async () => {
-    setState(AccountsState.loading());
+    setState((current) => AccountsState.loading(current.form));
     try {
       const book = await listAccounts.execute();
-      setState(AccountsState.loading().loaded(book));
+      setState((current) => AccountsState.loading(current.form).loaded(book));
     } catch (error) {
-      setState(AccountsState.loading().failed(errorMessage(error)));
+      setState((current) => AccountsState.loading(current.form).failed(errorMessage(error)));
     }
   }, [listAccounts]);
 
-  return { state, refresh };
+  const openCreate = useCallback((parentId = "") => {
+    setState((current) => current.openCreate(parentId));
+  }, []);
+
+  const closeForm = useCallback(() => {
+    setState((current) => current.closeForm());
+  }, []);
+
+  const updateDraft = useCallback((patch: Partial<AccountFormDraft>) => {
+    setState((current) => current.updateDraft(patch));
+  }, []);
+
+  const submitCreate = useCallback(async () => {
+    const d = state.form.draft;
+    setState((current) => current.submitForm());
+    try {
+      await createAccount.execute({
+        name: d.name,
+        code: d.code.trim() === "" ? null : d.code,
+        description: d.description.trim() === "" ? null : d.description,
+        parentId: d.parentId === "" ? null : d.parentId,
+        accountType: d.accountType,
+      });
+      const book = await listAccounts.execute();
+      setState((current) => current.closeForm().loaded(book));
+    } catch (error) {
+      setState((current) => current.formError(errorMessage(error)));
+    }
+  }, [state.form.draft, createAccount, listAccounts]);
+
+  return { state, refresh, openCreate, closeForm, updateDraft, submitCreate };
 }

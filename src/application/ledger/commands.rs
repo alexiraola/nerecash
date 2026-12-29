@@ -3,6 +3,8 @@
 use crate::application::ledger::{ApplicationError, Ledger, is_pending_account_name};
 use crate::application::ports::LedgerRepository;
 use crate::domain::account::account::Account;
+use crate::domain::account::account_code::AccountCode;
+use crate::domain::account::account_description::AccountDescription;
 use crate::domain::account::account_id::AccountId;
 use crate::domain::account::account_name::AccountName;
 use crate::domain::account::account_type::AccountType;
@@ -29,6 +31,16 @@ pub struct SplitInput {
     pub amount: Money,
 }
 
+/// Input for creating an account in the book.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewAccount {
+    pub code: Option<AccountCode>,
+    pub name: AccountName,
+    pub description: Option<AccountDescription>,
+    pub parent: Option<AccountId>,
+    pub account_type: AccountType,
+}
+
 impl<'a, R: LedgerRepository> Ledger<'a, R> {
     /// Creates the book of the ledger with its base currency.
     pub fn create_book(
@@ -46,32 +58,38 @@ impl<'a, R: LedgerRepository> Ledger<'a, R> {
     }
 
     /// Adds an account to the book.
-    pub fn create_account(
-        &mut self,
-        name: AccountName,
-        account_type: AccountType,
-    ) -> Result<Account, ApplicationError> {
+    pub fn create_account(&mut self, input: NewAccount) -> Result<Account, ApplicationError> {
         if self.repository.book()?.is_none() {
             return Err(ApplicationError::NoBook);
         }
-        if is_pending_account_name(name.value()) {
-            return Err(ApplicationError::ReservedAccountName(name));
+        if is_pending_account_name(input.name.value()) {
+            return Err(ApplicationError::ReservedAccountName(input.name));
         }
         if self
             .repository
-            .find_account_by_name(name.value())?
+            .find_account_by_name(input.name.value())?
             .is_some()
         {
-            return Err(ApplicationError::DuplicateAccountName(name));
+            return Err(ApplicationError::DuplicateAccountName(input.name));
+        }
+        if let Some(parent) = input.parent {
+            let exists = self
+                .repository
+                .accounts()?
+                .into_iter()
+                .any(|account| account.id() == parent);
+            if !exists {
+                return Err(ApplicationError::AccountNotFound);
+            }
         }
 
         let account = Account::new(
             AccountId::new(),
-            None,
-            name,
-            None,
-            None,
-            account_type,
+            input.code,
+            input.name,
+            input.description,
+            input.parent,
+            input.account_type,
             Timestamp::now(),
         );
         self.repository.save_account(account.clone())?;
@@ -180,19 +198,29 @@ mod tests {
         );
     }
 
+    fn account_input(name: &str, account_type: AccountType) -> super::NewAccount {
+        super::NewAccount {
+            code: None,
+            name: AccountName::new(name).unwrap(),
+            description: None,
+            parent: None,
+            account_type,
+        }
+    }
+
     #[test]
     fn rejects_duplicate_and_reserved_account_names() {
         let mut repository = crate::application::ledger::test_support::TestRepository::default();
         let mut ledger = ledger(&mut repository);
 
         assert_eq!(
-            ledger.create_account(AccountName::new("Checking").unwrap(), AccountType::Asset),
+            ledger.create_account(account_input("Checking", AccountType::Asset)),
             Err(ApplicationError::DuplicateAccountName(
                 AccountName::new("Checking").unwrap()
             ))
         );
         assert_eq!(
-            ledger.create_account(AccountName::new("pending").unwrap(), AccountType::Asset),
+            ledger.create_account(account_input("pending", AccountType::Asset)),
             Err(ApplicationError::ReservedAccountName(
                 AccountName::new("pending").unwrap()
             ))
@@ -207,12 +235,60 @@ mod tests {
     }
 
     #[test]
+    fn creates_account_with_optional_fields_and_parent() {
+        let mut repository = crate::application::ledger::test_support::TestRepository::default();
+        let mut ledger = ledger(&mut repository);
+        let parent = ledger
+            .accounts()
+            .unwrap()
+            .into_iter()
+            .find(|a| a.name().value() == "Checking")
+            .unwrap();
+
+        let account = ledger
+            .create_account(super::NewAccount {
+                code: Some(crate::domain::account::account_code::AccountCode::new("1.1").unwrap()),
+                name: AccountName::new("Wallet").unwrap(),
+                description: Some(
+                    crate::domain::account::account_description::AccountDescription::new(
+                        "Cash in wallet",
+                    )
+                    .unwrap(),
+                ),
+                parent: Some(parent.id()),
+                account_type: AccountType::Asset,
+            })
+            .unwrap();
+
+        assert_eq!(account.code().unwrap().value(), "1.1");
+        assert_eq!(account.description().unwrap().value(), "Cash in wallet");
+        assert_eq!(account.parent(), Some(parent.id()));
+    }
+
+    #[test]
+    fn rejects_unknown_parent_account() {
+        let mut repository = crate::application::ledger::test_support::TestRepository::default();
+        let mut ledger = ledger(&mut repository);
+
+        assert_eq!(
+            ledger.create_account(super::NewAccount {
+                code: None,
+                name: AccountName::new("Wallet").unwrap(),
+                description: None,
+                parent: Some(AccountId::new()),
+                account_type: AccountType::Asset,
+            }),
+            Err(ApplicationError::AccountNotFound)
+        );
+    }
+
+    #[test]
     fn requires_a_book_before_creating_accounts_or_transactions() {
         let mut repository = crate::application::ledger::test_support::TestRepository::default();
         let mut ledger = Ledger::new(&mut repository);
 
         assert_eq!(
-            ledger.create_account(AccountName::new("Checking").unwrap(), AccountType::Asset),
+            ledger.create_account(account_input("Checking", AccountType::Asset)),
             Err(ApplicationError::NoBook)
         );
         assert_eq!(

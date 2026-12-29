@@ -524,7 +524,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::ledger::{ApplicationError, Ledger, SplitInput};
+    use crate::application::ledger::{ApplicationError, Ledger, NewAccount, SplitInput};
     use crate::domain::account::account_id::AccountId;
     use crate::domain::account::account_name::AccountName;
     use crate::domain::account::account_type::AccountType;
@@ -549,6 +549,16 @@ mod tests {
         }
     }
 
+    fn account_input(name: &str, account_type: AccountType) -> NewAccount {
+        NewAccount {
+            code: None,
+            name: AccountName::new(name).unwrap(),
+            description: None,
+            parent: None,
+            account_type,
+        }
+    }
+
     #[test]
     fn persists_book_accounts_and_derived_imbalances_across_reopen() {
         let path = temp_path("roundtrip");
@@ -564,13 +574,13 @@ mod tests {
                 )
                 .unwrap();
             ledger
-                .create_account(AccountName::new("Checking").unwrap(), AccountType::Asset)
+                .create_account(account_input("Checking", AccountType::Asset))
                 .unwrap();
             ledger
-                .create_account(AccountName::new("Dining").unwrap(), AccountType::Expense)
+                .create_account(account_input("Dining", AccountType::Expense))
                 .unwrap();
             ledger
-                .create_account(AccountName::new("Groceries").unwrap(), AccountType::Expense)
+                .create_account(account_input("Groceries", AccountType::Expense))
                 .unwrap();
             let transaction = ledger
                 .add_transaction(
@@ -637,10 +647,10 @@ mod tests {
             )
             .unwrap();
         ledger
-            .create_account(AccountName::new("Checking").unwrap(), AccountType::Asset)
+            .create_account(account_input("Checking", AccountType::Asset))
             .unwrap();
         ledger
-            .create_account(AccountName::new("Dining").unwrap(), AccountType::Expense)
+            .create_account(account_input("Dining", AccountType::Expense))
             .unwrap();
         let transaction = ledger
             .add_transaction(
@@ -688,7 +698,7 @@ mod tests {
             )
             .unwrap();
         ledger
-            .create_account(AccountName::new("Checking").unwrap(), AccountType::Asset)
+            .create_account(account_input("Checking", AccountType::Asset))
             .unwrap();
         let transaction = ledger
             .add_transaction(
@@ -723,7 +733,7 @@ mod tests {
             )
             .unwrap();
         let account = ledger
-            .create_account(AccountName::new("Checking").unwrap(), AccountType::Asset)
+            .create_account(account_input("Checking", AccountType::Asset))
             .unwrap();
         let transaction = ledger
             .add_transaction(
@@ -780,12 +790,12 @@ mod tests {
             )
             .unwrap();
         ledger
-            .create_account(AccountName::new("Checking").unwrap(), AccountType::Asset)
+            .create_account(account_input("Checking", AccountType::Asset))
             .unwrap();
 
         assert!(matches!(duplicate, Err(RepositoryError::Storage(_))));
         assert_eq!(
-            ledger.create_account(AccountName::new("Checking").unwrap(), AccountType::Asset),
+            ledger.create_account(account_input("Checking", AccountType::Asset)),
             Err(ApplicationError::DuplicateAccountName(
                 AccountName::new("Checking").unwrap()
             ))
@@ -805,7 +815,7 @@ mod tests {
             )
             .unwrap();
         ledger
-            .create_account(AccountName::new("Checking").unwrap(), AccountType::Asset)
+            .create_account(account_input("Checking", AccountType::Asset))
             .unwrap();
 
         let tx = ledger

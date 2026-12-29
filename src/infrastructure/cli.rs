@@ -3,8 +3,9 @@ use std::io::{self, BufRead, Write};
 use std::str::FromStr;
 
 use crate::application::ledger::{
-    AccountBalance, AccountStatement, Ledger, PENDING_ACCOUNT_NAME, PendingStatement, SplitAccount,
-    SplitInput, TransactionDestination, TransactionStatement, is_pending_account_name,
+    AccountBalance, AccountStatement, Ledger, NewAccount, PENDING_ACCOUNT_NAME, PendingStatement,
+    SplitAccount, SplitInput, TransactionDestination, TransactionStatement,
+    is_pending_account_name,
 };
 use crate::application::ports::LedgerRepository;
 use crate::domain::account::account_id::AccountId;
@@ -139,7 +140,13 @@ fn add_account<S: LedgerRepository>(
     let name = AccountName::new(&tokens[2]).map_err(|err| err.to_string())?;
     let account_type = AccountType::from_str(&tokens[3]).map_err(|err| err.to_string())?;
     let account = ledger
-        .create_account(name, account_type)
+        .create_account(NewAccount {
+            code: None,
+            name,
+            description: None,
+            parent: None,
+            account_type,
+        })
         .map_err(|err| err.to_string())?;
 
     Ok(Some(format!(

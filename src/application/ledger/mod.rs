@@ -16,7 +16,7 @@ pub mod statements;
 #[cfg(test)]
 pub(crate) mod test_support;
 
-pub use commands::SplitInput;
+pub use commands::{NewAccount, SplitInput};
 pub use statements::{
     AccountBalance, AccountEntry, AccountStatement, PendingEntry, PendingStatement, SplitAccount,
     TransactionDestination, TransactionSplitView, TransactionStatement,

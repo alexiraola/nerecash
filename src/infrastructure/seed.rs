@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::str::FromStr;
 
-use crate::application::ledger::{Ledger, SplitInput};
+use crate::application::ledger::{Ledger, NewAccount, SplitInput};
 use crate::application::ports::LedgerRepository;
 use crate::domain::account::account_name::AccountName;
 use crate::domain::account::account_type::AccountType;
@@ -60,10 +60,13 @@ fn seed_account<R: LedgerRepository>(
     name: &str,
     account_type: &str,
 ) -> Result<(), Box<dyn Error>> {
-    ledger.create_account(
-        AccountName::new(name)?,
-        AccountType::from_str(account_type)?,
-    )?;
+    ledger.create_account(NewAccount {
+        code: None,
+        name: AccountName::new(name)?,
+        description: None,
+        parent: None,
+        account_type: AccountType::from_str(account_type)?,
+    })?;
     Ok(())
 }
 

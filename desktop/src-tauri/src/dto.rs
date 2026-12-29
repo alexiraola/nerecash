@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use nerecash::application::RepositoryError;
 use nerecash::application::ledger::{AccountBalance, ApplicationError};
@@ -66,6 +66,15 @@ pub struct AccountRow {
     pub balance_cents: i64,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateAccountInput {
+    pub name: String,
+    pub code: Option<String>,
+    pub description: Option<String>,
+    pub parent_id: Option<String>,
+    pub account_type: String,
+}
+
 impl AccountsView {
     pub fn from(base_currency: &str, balances: Vec<AccountBalance>) -> Self {
         let accounts = balances
@@ -87,7 +96,7 @@ impl AccountsView {
     }
 }
 
-fn account_type_name(account_type: AccountType) -> &'static str {
+pub(crate) fn account_type_name(account_type: AccountType) -> &'static str {
     match account_type {
         AccountType::Asset => "asset",
         AccountType::Liability => "liability",
@@ -97,7 +106,7 @@ fn account_type_name(account_type: AccountType) -> &'static str {
     }
 }
 
-fn normal_balance_name(account_type: AccountType) -> &'static str {
+pub(crate) fn normal_balance_name(account_type: AccountType) -> &'static str {
     match account_type.normal_balance() {
         nerecash::domain::account::account_type::NormalBalance::Debit => "debit",
         nerecash::domain::account::account_type::NormalBalance::Credit => "credit",

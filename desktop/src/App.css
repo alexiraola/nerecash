@@ -253,3 +253,115 @@ h1 {
     padding: 12px 14px;
   }
 }
+
+/* create account */
+.row-action {
+  margin-left: auto;
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+.account-row:hover .row-action,
+.row-action:focus-visible {
+  opacity: 1;
+}
+.row-action:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: #cfe0da;
+}
+.form-panel {
+  margin-bottom: 20px;
+}
+.form-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 20px 0;
+}
+.form-title {
+  margin: 0;
+  font-size: 20px;
+}
+.form-subtitle {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.account-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  padding: 18px 20px 20px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.field-wide {
+  grid-column: span 2;
+}
+.field span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.field input,
+.field select {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.field input:focus,
+.field select:focus {
+  outline: 2px solid #cfe0da;
+  border-color: #9fc0b4;
+}
+.form-actions {
+  grid-column: span 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+.form-error {
+  margin-right: auto;
+  color: var(--danger);
+  font-size: 13px;
+}
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.button.primary:hover:not(:disabled) {
+  background: #285f54;
+  border-color: #285f54;
+}
+@media (max-width: 800px) {
+  .account-form {
+    grid-template-columns: 1fr;
+  }
+  .field-wide,
+  .form-actions {
+    grid-column: span 1;
+  }
+}

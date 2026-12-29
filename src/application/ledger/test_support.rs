@@ -1,5 +1,5 @@
 use crate::application::RepositoryError;
-use crate::application::ledger::{Ledger, SplitInput};
+use crate::application::ledger::{Ledger, NewAccount, SplitInput};
 use crate::application::ports::LedgerRepository;
 use crate::domain::account::account::Account;
 use crate::domain::account::account_name::AccountName;
@@ -87,10 +87,22 @@ pub(crate) fn ledger(repository: &mut TestRepository) -> Ledger<'_, TestReposito
         )
         .unwrap();
     ledger
-        .create_account(AccountName::new("Checking").unwrap(), AccountType::Asset)
+        .create_account(NewAccount {
+            code: None,
+            name: AccountName::new("Checking").unwrap(),
+            description: None,
+            parent: None,
+            account_type: AccountType::Asset,
+        })
         .unwrap();
     ledger
-        .create_account(AccountName::new("Groceries").unwrap(), AccountType::Expense)
+        .create_account(NewAccount {
+            code: None,
+            name: AccountName::new("Groceries").unwrap(),
+            description: None,
+            parent: None,
+            account_type: AccountType::Expense,
+        })
         .unwrap();
     ledger
 }
