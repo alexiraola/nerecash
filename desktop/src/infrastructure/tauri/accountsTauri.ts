@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Account } from "../../domain/account";
 import type { AccountType, NormalBalance } from "../../domain/account";
+import { AccountStatement } from "../../domain/accountStatement";
+import type { StatementDirection } from "../../domain/accountStatement";
 import { AccountsBook } from "../../domain/accountsBook";
 import type { AccountsPort, NewAccountInput } from "../../application/ports/accountsPort";
 
@@ -16,6 +18,22 @@ type AccountRowDto = {
 type AccountsViewDto = {
   base_currency: string;
   accounts: AccountRowDto[];
+};
+
+type AccountStatementEntryDto = {
+  transaction_id: string;
+  date: string;
+  description: string;
+  destination: string;
+  direction: string;
+  amount_cents: number;
+  balance_cents: number;
+};
+
+type AccountStatementViewDto = {
+  account_name: string;
+  base_currency: string;
+  entries: AccountStatementEntryDto[];
 };
 
 export class TauriAccounts implements AccountsPort {
@@ -47,5 +65,24 @@ export class TauriAccounts implements AccountsPort {
         account_type: input.accountType,
       },
     });
+  }
+
+  async listAccountStatement(accountName: string): Promise<AccountStatement> {
+    const view = await invoke<AccountStatementViewDto>("list_account_statement", {
+      accountName,
+    });
+    return new AccountStatement(
+      view.account_name,
+      view.base_currency,
+      view.entries.map((entry) => ({
+        transactionId: entry.transaction_id,
+        date: entry.date,
+        description: entry.description,
+        destination: entry.destination,
+        direction: entry.direction as StatementDirection,
+        amountCents: entry.amount_cents,
+        balanceCents: entry.balance_cents,
+      })),
+    );
   }
 }

@@ -20,14 +20,18 @@ export function useAccounts(listAccounts: ListAccounts, createAccount: CreateAcc
   const [state, setState] = useState<AccountsState>(AccountsState.loading());
 
   const refresh = useCallback(async () => {
-    setState((current) => AccountsState.loading(current.form));
+    setState((current) => AccountsState.loading(current.form, current.selectedAccountId));
     try {
       const book = await listAccounts.execute();
-      setState((current) => AccountsState.loading(current.form).loaded(book));
+      setState((current) => current.loaded(book));
     } catch (error) {
-      setState((current) => AccountsState.loading(current.form).failed(errorMessage(error)));
+      setState((current) => current.failed(errorMessage(error)));
     }
   }, [listAccounts]);
+
+  const selectAccount = useCallback((accountId: string) => {
+    setState((current) => current.select(accountId));
+  }, []);
 
   const openCreate = useCallback((parentId = "") => {
     setState((current) => current.openCreate(parentId));
@@ -59,5 +63,5 @@ export function useAccounts(listAccounts: ListAccounts, createAccount: CreateAcc
     }
   }, [state.form.draft, createAccount, listAccounts]);
 
-  return { state, refresh, openCreate, closeForm, updateDraft, submitCreate };
+  return { state, refresh, selectAccount, openCreate, closeForm, updateDraft, submitCreate };
 }

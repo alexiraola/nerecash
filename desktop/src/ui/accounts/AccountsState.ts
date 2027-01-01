@@ -41,18 +41,28 @@ export class AccountsState {
     readonly book: AccountsBook | null,
     readonly error: string | null,
     readonly form: AccountFormState,
+    readonly selectedAccountId: string | null,
   ) {}
 
-  static loading(form: AccountFormState = closedForm): AccountsState {
-    return new AccountsState("loading", null, null, form);
+  static loading(form: AccountFormState = closedForm, selectedAccountId: string | null = null): AccountsState {
+    return new AccountsState("loading", null, null, form, selectedAccountId);
   }
 
   loaded(book: AccountsBook): AccountsState {
-    return new AccountsState("ready", book, null, this.form);
+    const selectedAccountId =
+      this.selectedAccountId && book.accounts.some((a) => a.id === this.selectedAccountId)
+        ? this.selectedAccountId
+        : null;
+    return new AccountsState("ready", book, null, this.form, selectedAccountId);
   }
 
   failed(error: string): AccountsState {
-    return new AccountsState("error", null, error, this.form);
+    return new AccountsState("error", null, error, this.form, this.selectedAccountId);
+  }
+
+  select(accountId: string): AccountsState {
+    const selectedAccountId = this.selectedAccountId === accountId ? null : accountId;
+    return new AccountsState(this.status, this.book, this.error, this.form, selectedAccountId);
   }
 
   openCreate(parentId = ""): AccountsState {
@@ -61,11 +71,11 @@ export class AccountsState {
       submitting: false,
       error: null,
       draft: emptyDraft(parentId),
-    });
+    }, this.selectedAccountId);
   }
 
   closeForm(): AccountsState {
-    return new AccountsState(this.status, this.book, this.error, closedForm);
+    return new AccountsState(this.status, this.book, this.error, closedForm, this.selectedAccountId);
   }
 
   updateDraft(patch: Partial<AccountFormDraft>): AccountsState {
@@ -73,7 +83,7 @@ export class AccountsState {
       ...this.form,
       error: null,
       draft: { ...this.form.draft, ...patch },
-    });
+    }, this.selectedAccountId);
   }
 
   submitForm(): AccountsState {
@@ -81,7 +91,7 @@ export class AccountsState {
       ...this.form,
       submitting: true,
       error: null,
-    });
+    }, this.selectedAccountId);
   }
 
   formError(error: string): AccountsState {
@@ -89,6 +99,6 @@ export class AccountsState {
       ...this.form,
       submitting: false,
       error,
-    });
+    }, this.selectedAccountId);
   }
 }

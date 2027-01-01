@@ -1,5 +1,6 @@
 import type { AccountsBook } from "../../domain/accountsBook";
 import type { AccountType } from "../../domain/account";
+import type { AccountStatement } from "../../domain/accountStatement";
 
 export type NewAccountInput = {
   name: string;
@@ -12,4 +13,5 @@ export type NewAccountInput = {
 export interface AccountsPort {
   listAccounts(): Promise<AccountsBook>;
   createAccount(input: NewAccountInput): Promise<void>;
+  listAccountStatement(accountName: string): Promise<AccountStatement>;
 }

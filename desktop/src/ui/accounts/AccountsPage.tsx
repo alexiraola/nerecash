@@ -1,13 +1,12 @@
 import { useEffect } from "react";
 import type { CreateAccount } from "../../application/accounts/createAccount";
 import type { ListAccounts } from "../../application/accounts/listAccounts";
-import type { Account, AccountType } from "../../domain/account";
+import type { Account } from "../../domain/account";
 import { formatMoney } from "../../domain/money";
 import { useAccounts } from "./useAccounts";
+import { NewAccountModal } from "./NewAccountModal";
 
 type AccountNode = Account & { children: AccountNode[] };
-
-const ACCOUNT_TYPES: AccountType[] = ["asset", "liability", "equity", "income", "expense"];
 
 function buildTree(accounts: readonly Account[]): AccountNode[] {
   const byId = new Map<string, AccountNode>();
@@ -39,52 +38,84 @@ function AccountRows({
   nodes,
   currency,
   depth,
-  onNewChild,
+  selectedId,
+  onSelect,
+  onOpen,
 }: {
   nodes: AccountNode[];
   currency: string;
   depth: number;
-  onNewChild: (accountId: string) => void;
+  selectedId: string | null;
+  onSelect: (accountId: string) => void;
+  onOpen: (accountName: string) => void;
 }) {
   return (
     <>
-      {nodes.map((node) => (
-        <li key={node.id}>
-          <div className="account-row" style={{ paddingLeft: 20 + depth * 24 }}>
-            <div className="name-wrap">
-              <span className="tree-marker">{depth === 0 ? "" : "↳"}</span>
-              <span className="account-name" title={node.name}>
-                {node.name}
-              </span>
-              <button
-                type="button"
-                className="row-action"
-                title="Create child account"
-                onClick={() => onNewChild(node.id)}
-              >
-                + child
-              </button>
-            </div>
-            <div className="account-type">{node.accountType}</div>
+      {nodes.map((node) => {
+        const selected = node.id === selectedId;
+        return (
+          <li key={node.id}>
             <div
-              className={[
-                "balance",
-                node.balanceCents < 0 ? "negative" : "",
-                node.balanceCents === 0 ? "zero" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
+              className={["account-row", selected ? "selected" : ""].filter(Boolean).join(" ")}
+              style={{ paddingLeft: 12 + depth * 22 }}
+              onClick={() => onSelect(node.id)}
+              onDoubleClick={(e) => {
+                e.preventDefault();
+                window.getSelection()?.removeAllRanges();
+                onOpen(node.name);
+              }}
+              onMouseDown={(e) => {
+                if (e.detail > 1) e.preventDefault();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  onOpen(node.name);
+                } else if (e.key === " ") {
+                  e.preventDefault();
+                  onSelect(node.id);
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              aria-pressed={selected}
             >
-              {formatMoney(node.balanceCents, currency)}
+              <div className="name-wrap">
+                <span className="tree-marker" aria-hidden="true">
+                  {depth === 0 ? "•" : "↳"}
+                </span>
+                <span className="account-name" title={node.name}>
+                  {node.name}
+                </span>
+              </div>
+              <div className="account-type">{node.accountType}</div>
+              <div
+                className={[
+                  "balance",
+                  node.balanceCents < 0 ? "negative" : "",
+                  node.balanceCents === 0 ? "zero" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {formatMoney(node.balanceCents, currency)}
+              </div>
             </div>
-          </div>
-          {node.children.length > 0 && (
-            <ul className="account-children">
-              <AccountRows nodes={node.children} currency={currency} depth={depth + 1} onNewChild={onNewChild} />
-            </ul>
-          )}
-        </li>
-      ))}
+            {node.children.length > 0 && (
+              <ul className="account-children">
+                <AccountRows
+                  nodes={node.children}
+                  currency={currency}
+                  depth={depth + 1}
+                  selectedId={selectedId}
+                  onSelect={onSelect}
+                  onOpen={onOpen}
+                />
+              </ul>
+            )}
+          </li>
+        );
+      })}
     </>
   );
 }
@@ -92,147 +123,94 @@ function AccountRows({
 type Props = {
   listAccounts: ListAccounts;
   createAccount: CreateAccount;
+  onOpenAccount: (accountName: string) => void;
 };
 
-export function AccountsPage({ listAccounts, createAccount }: Props) {
-  const { state, refresh, openCreate, closeForm, updateDraft, submitCreate } =
+export function AccountsPage({ listAccounts, createAccount, onOpenAccount }: Props) {
+  const { state, refresh, selectAccount, openCreate, closeForm, updateDraft, submitCreate } =
     useAccounts(listAccounts, createAccount);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    if (!state.form.open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !state.form.submitting) closeForm();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [state.form.open, state.form.submitting, closeForm]);
+
   const book = state.book;
   const tree = book ? buildTree(book.accounts) : [];
   const form = state.form;
+  const selected = book?.accounts.find((a) => a.id === state.selectedAccountId) ?? null;
 
   return (
-    <div className="app">
-      <header className="header">
-        <div>
-          <p className="eyebrow">Nerecash</p>
-          <h1>Accounts</h1>
-          <p className="subtitle">Nested account balances from the ledger engine.</p>
+    <div className="tab-content">
+      <header className="toolbar">
+        <div className="toolbar-left">
+          <div className="app-title">
+            <span className="eyebrow">Nerecash</span>
+            <h1>Accounts</h1>
+          </div>
         </div>
-        <div className="header-meta">
-          <span className="badge">{book?.baseCurrency ?? "—"}</span>
-          <button className="button" type="button" onClick={() => openCreate()}>
+        <div className="toolbar-actions">
+          <span className="badge" title="Base currency">
+            {book?.baseCurrency ?? "—"}
+          </span>
+          <button className="button" type="button" onClick={() => openCreate(state.selectedAccountId ?? "")}>
             New account
-          </button>
-          <button
-            className="button"
-            type="button"
-            onClick={() => void refresh()}
-            disabled={state.status === "loading"}
-          >
-            {state.status === "loading" ? "Loading…" : "Refresh"}
           </button>
         </div>
       </header>
 
-      {form.open && (
-        <section className="panel form-panel">
-          <div className="form-head">
-            <div>
-              <h2 className="form-title">New account</h2>
-              <p className="form-subtitle">
-                {form.draft.parentId ? "Creating a child account." : "Creating a top-level account."}
-              </p>
-            </div>
-            <button className="button" type="button" onClick={closeForm} disabled={form.submitting}>
-              Cancel
-            </button>
-          </div>
-          <form
-            className="account-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitCreate();
-            }}
-          >
-            <label className="field">
-              <span>Name *</span>
-              <input
-                value={form.draft.name}
-                onChange={(e) => updateDraft({ name: e.target.value })}
-                required
-                maxLength={100}
-                placeholder="e.g. Savings"
-              />
-            </label>
-            <label className="field">
-              <span>Code</span>
-              <input
-                value={form.draft.code}
-                onChange={(e) => updateDraft({ code: e.target.value })}
-                maxLength={32}
-                placeholder="Optional"
-              />
-            </label>
-            <label className="field field-wide">
-              <span>Description</span>
-              <input
-                value={form.draft.description}
-                onChange={(e) => updateDraft({ description: e.target.value })}
-                maxLength={500}
-                placeholder="Optional"
-              />
-            </label>
-            <label className="field">
-              <span>Parent</span>
-              <select
-                value={form.draft.parentId}
-                onChange={(e) => updateDraft({ parentId: e.target.value })}
-              >
-                <option value="">(Top level)</option>
-                {(book?.accounts ?? []).map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Type</span>
-              <select
-                value={form.draft.accountType}
-                onChange={(e) => updateDraft({ accountType: e.target.value as AccountType })}
-              >
-                {ACCOUNT_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="form-actions">
-              {form.error && <div className="form-error">{form.error}</div>}
-              <button className="button primary" type="submit" disabled={form.submitting}>
-                {form.submitting ? "Creating…" : "Create account"}
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
-
-      <main className="panel">
+      <main className="panel accounts-panel">
         <div className="panel-head">
           <div className="col-name">Account</div>
           <div className="col-type">Type</div>
           <div className="col-balance">Balance</div>
         </div>
 
-        {state.status === "loading" && <div className="status">Loading accounts…</div>}
-        {state.status === "error" && <div className="status error">{state.error}</div>}
-        {state.status === "ready" && tree.length === 0 && (
-          <div className="status">No accounts yet.</div>
-        )}
-        {state.status === "ready" && tree.length > 0 && book && (
-          <ul className="accounts" aria-live="polite">
-            <AccountRows nodes={tree} currency={book.baseCurrency} depth={0} onNewChild={openCreate} />
-          </ul>
-        )}
+        <div className="panel-body">
+          {state.status === "loading" && <div className="status">Loading accounts…</div>}
+          {state.status === "error" && <div className="status error">{state.error}</div>}
+          {state.status === "ready" && tree.length === 0 && (
+            <div className="status">No accounts yet.</div>
+          )}
+          {state.status === "ready" && tree.length > 0 && book && (
+            <ul className="accounts" aria-label="Accounts">
+              <AccountRows
+                nodes={tree}
+                currency={book.baseCurrency}
+                depth={0}
+                selectedId={state.selectedAccountId}
+                onSelect={selectAccount}
+                onOpen={onOpenAccount}
+              />
+            </ul>
+          )}
+        </div>
       </main>
+
+      <footer className="statusbar">
+        <span>{book ? `${book.accounts.length} account${book.accounts.length === 1 ? "" : "s"}` : " "}</span>
+        <span className="statusbar-right">
+          {selected ? `Selected: ${selected.name}` : "No selection"}
+        </span>
+      </footer>
+
+      {form.open && (
+        <NewAccountModal
+          form={form}
+          accounts={book?.accounts ?? []}
+          onClose={closeForm}
+          onDraftChange={updateDraft}
+          onSubmit={() => void submitCreate()}
+        />
+      )}
     </div>
   );
 }

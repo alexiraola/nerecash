@@ -92,6 +92,24 @@ fn create_account(
     })
 }
 
+#[tauri::command]
+fn list_account_statement(
+    state: State<'_, AppState>,
+    account_name: String,
+) -> Result<dto::AccountStatementView, dto::ApiError> {
+    let name = AccountName::new(account_name)
+        .map_err(|e| dto::ApiError::new("invalid_account_name", e.to_string()))?;
+    let mut repo = state
+        .repo
+        .lock()
+        .map_err(|_| dto::ApiError::internal("repository lock poisoned"))?;
+    let ledger = Ledger::new(&mut *repo);
+    let statement = ledger
+        .account_statement(&name)
+        .map_err(dto::ApiError::from_application)?;
+    Ok(dto::AccountStatementView::from_statement(statement))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let db_path = std::env::var("NERECASH_DB").unwrap_or_else(|_| "nerecash.sqlite".to_string());
@@ -105,7 +123,11 @@ pub fn run() {
         .manage(AppState {
             repo: Mutex::new(repository),
         })
-        .invoke_handler(tauri::generate_handler![list_accounts, create_account])
+        .invoke_handler(tauri::generate_handler![
+            list_accounts,
+            create_account,
+            list_account_statement
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

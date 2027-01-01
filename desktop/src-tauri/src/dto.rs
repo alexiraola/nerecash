@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use nerecash::application::RepositoryError;
-use nerecash::application::ledger::{AccountBalance, ApplicationError};
+use nerecash::application::ledger::{
+    AccountBalance, AccountStatement, ApplicationError, TransactionDestination,
+};
 use nerecash::domain::account::account_type::AccountType;
 
 #[derive(Debug, Clone, Serialize)]
@@ -75,6 +77,24 @@ pub struct CreateAccountInput {
     pub account_type: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct AccountStatementView {
+    pub account_name: String,
+    pub base_currency: String,
+    pub entries: Vec<AccountStatementEntryRow>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AccountStatementEntryRow {
+    pub transaction_id: String,
+    pub date: String,
+    pub description: String,
+    pub destination: String,
+    pub direction: String,
+    pub amount_cents: i64,
+    pub balance_cents: i64,
+}
+
 impl AccountsView {
     pub fn from(base_currency: &str, balances: Vec<AccountBalance>) -> Self {
         let accounts = balances
@@ -92,6 +112,41 @@ impl AccountsView {
         Self {
             base_currency: base_currency.to_string(),
             accounts,
+        }
+    }
+}
+
+impl AccountStatementView {
+    pub fn from_statement(statement: AccountStatement) -> Self {
+        let entries = statement
+            .entries
+            .into_iter()
+            .map(|entry| AccountStatementEntryRow {
+                transaction_id: entry.transaction_id.to_string(),
+                date: entry.date.to_string(),
+                description: entry.description.value().to_string(),
+                destination: match entry.destination {
+                    TransactionDestination::Account(name) => name.value().to_string(),
+                    TransactionDestination::Multiple => "[Split]".to_string(),
+                    TransactionDestination::Pending => "Pending".to_string(),
+                },
+                direction: match entry.direction {
+                    nerecash::domain::transaction::direction::Direction::Debit => {
+                        "debit".to_string()
+                    }
+                    nerecash::domain::transaction::direction::Direction::Credit => {
+                        "credit".to_string()
+                    }
+                },
+                amount_cents: entry.amount.cents(),
+                balance_cents: entry.balance.cents(),
+            })
+            .collect();
+
+        Self {
+            account_name: statement.account_name.value().to_string(),
+            base_currency: statement.base_currency.code().to_string(),
+            entries,
         }
     }
 }
